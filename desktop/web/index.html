@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>쌤드롭 사이드바</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f3f4f8;
+        --text: #111827;
+        --muted: #6b7280;
+        --accent: #4f46e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg: #0e1016;
+          --text: #f3f4f6;
+          --muted: #9ca3af;
+          --accent: #7c74f2;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      main {
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+        padding: 24px;
+        text-align: center;
+      }
+      .spin {
+        width: 22px;
+        height: 22px;
+        border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      p b {
+        color: var(--text);
+      }
+      button {
+        height: 38px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="16" fill="#4f46e5" />
+        <path
+          d="M32 15v22m0 0-8.5-8.5M32 37l8.5-8.5M18 41v4a4 4 0 0 0 4 4h20a4 4 0 0 0 4-4v-4"
+          fill="none"
+          stroke="#fff"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <div class="spin" id="spin"></div>
+      <p id="msg">쌤드롭에 연결하는 중…</p>
+      <button type="button" id="retry" hidden>다시 연결</button>
+    </main>
+    <script>
+      // 인터넷이 되면 쌤드롭으로 들어가고, 안 되면 안내 후 5초마다 다시 시도
+      (function () {
+        var d = window.__SSAMDROP_DESK__ || {};
+        var base = d.base || 'https://ssamdrop.janhan97.workers.dev';
+        var msg = document.getElementById('msg');
+        var spin = document.getElementById('spin');
+        var retry = document.getElementById('retry');
+        var timer = 0;
+
+        function enter() {
+          var t = window.__TAURI_INTERNALS__;
+          if (t) t.invoke('desk_enter');
+          else location.replace(base + '/');
+        }
+
+        function fail() {
+          spin.hidden = true;
+          retry.hidden = false;
+          msg.innerHTML = '<b>인터넷에 연결할 수 없어요.</b><br>와이파이·랜선을 확인해 주세요.<br>연결되면 저절로 열려요.';
+          clearTimeout(timer);
+          timer = setTimeout(check, 5000);
+        }
+
+        function check() {
+          spin.hidden = false;
+          retry.hidden = true;
+          msg.textContent = '쌤드롭에 연결하는 중…';
+          var ctl = 'AbortController' in window ? new AbortController() : null;
+          var stop = setTimeout(function () {
+            if (ctl) ctl.abort();
+          }, 10000);
+          fetch(base + '/favicon.svg?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+            .then(function () {
+              clearTimeout(stop);
+              enter();
+            })
+            .catch(function () {
+              clearTimeout(stop);
+              fail();
+            });
+        }
+
+        retry.addEventListener('click', check);
+        check();
+      })();
+    </script>
+  </body>
+</html>

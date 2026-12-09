@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-show-file"
+description = "Enables the desk_show_file command without any pre-configured scope."
+commands.allow = ["desk_show_file"]
+
+[[permission]]
+identifier = "deny-desk-show-file"
+description = "Denies the desk_show_file command without any pre-configured scope."
+commands.deny = ["desk_show_file"]

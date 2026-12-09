@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-set-monitor"
+description = "Enables the desk_set_monitor command without any pre-configured scope."
+commands.allow = ["desk_set_monitor"]
+
+[[permission]]
+identifier = "deny-desk-set-monitor"
+description = "Denies the desk_set_monitor command without any pre-configured scope."
+commands.deny = ["desk_set_monitor"]

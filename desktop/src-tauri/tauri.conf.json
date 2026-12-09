@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "쌤드롭 사이드바",
+  "mainBinaryName": "SsamDropSidebar",
+  "version": "0.1.4",
+  "identifier": "kr.hwansang.ssamdrop.sidebar",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null,
+      "capabilities": ["local", "remote-ssamdrop"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis"],
+    "category": "Education",
+    "shortDescription": "화면 오른쪽에 붙는 쌤드롭",
+    "longDescription": "쌤드롭(연수 자료 실시간 전송)을 화면 오른쪽에 붙는 사이드바로 띄워요. 고정·자동 숨김을 고를 수 있어요.",
+    "copyright": "쌤드롭",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean"],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "쌤드롭"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    }
+  }
+}

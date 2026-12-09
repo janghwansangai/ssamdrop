@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-set-width"
+description = "Enables the desk_set_width command without any pre-configured scope."
+commands.allow = ["desk_set_width"]
+
+[[permission]]
+identifier = "deny-desk-set-width"
+description = "Denies the desk_set_width command without any pre-configured scope."
+commands.deny = ["desk_set_width"]

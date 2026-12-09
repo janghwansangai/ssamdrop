@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-open-window"
+description = "Enables the desk_open_window command without any pre-configured scope."
+commands.allow = ["desk_open_window"]
+
+[[permission]]
+identifier = "deny-desk-open-window"
+description = "Denies the desk_open_window command without any pre-configured scope."
+commands.deny = ["desk_open_window"]

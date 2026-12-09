@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-set-badge"
+description = "Enables the desk_set_badge command without any pre-configured scope."
+commands.allow = ["desk_set_badge"]
+
+[[permission]]
+identifier = "deny-desk-set-badge"
+description = "Denies the desk_set_badge command without any pre-configured scope."
+commands.deny = ["desk_set_badge"]

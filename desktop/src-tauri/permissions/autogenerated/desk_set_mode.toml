@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-set-mode"
+description = "Enables the desk_set_mode command without any pre-configured scope."
+commands.allow = ["desk_set_mode"]
+
+[[permission]]
+identifier = "deny-desk-set-mode"
+description = "Denies the desk_set_mode command without any pre-configured scope."
+commands.deny = ["desk_set_mode"]

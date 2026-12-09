@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote-ssamdrop",
+  "description": "쌤드롭 사이트만 사이드바 명령을 부를 수 있음",
+  "windows": ["main"],
+  "remote": { "urls": ["https://ssamdrop.janhan97.workers.dev/*"] },
+  "permissions": [
+    "allow-desk-state",
+    "allow-desk-set-mode",
+    "allow-desk-set-width",
+    "allow-desk-hide",
+    "allow-desk-show",
+    "allow-desk-open-url",
+    "allow-desk-open-window",
+    "allow-desk-set-badge",
+    "allow-desk-set-hold",
+    "allow-desk-pause",
+    "allow-desk-set-monitor",
+    "allow-desk-show-file",
+    "allow-desk-quit"
+  ]
+}

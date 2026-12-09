@@ -1,0 +1,41 @@
+{
+  "name": "ssamdrop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "연수 자료 실시간 전송 프로그램 (쌤드롭)",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "tsc -b && vite build",
+    "preview": "npm run build && vite preview",
+    "deploy": "echo \"배포판 폴더예요: 지금 운영 중인 쌤드롭 사이트로 올리지 않아요 (DISTRIBUTION-PLAN.md)\" && exit 1",
+    "typecheck": "tsc -b",
+    "cf-typegen": "wrangler types",
+    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:load": "node scripts/load-test.mjs",
+    "demo": "node scripts/demo-room.mjs"
+  },
+  "dependencies": {
+    "client-zip": "^2.6.0",
+    "lucide-react": "^1.87.0",
+    "pretendard": "^1.3.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "wrangler": "^4.170.0",
+    "ws": "^8.23.1"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  }
+}

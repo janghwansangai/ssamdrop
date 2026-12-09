@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화면 분할 테스트 · 쌤드롭</title>
+<style id="app-style">
+:root {
+  --bg: #f4f6fb; --card: #ffffff; --text: #1d2433; --muted: #667085; --line: #e3e7ef;
+  --accent: #4f46e5; --accent-soft: #eef0ff; --on-accent: #ffffff;
+  --ok: #12925a; --ok-soft: #e6f7ee; --warn: #b54708; --warn-soft: #fff3e0; --bad: #d92d20; --bad-soft: #fdecea;
+  --radius: 14px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 18px rgba(16,24,40,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1320; --card: #171c2b; --text: #e8ebf3; --muted: #98a2b3; --line: #283043;
+    --accent: #8f90ff; --accent-soft: #24274a; --on-accent: #0f1320;
+    --ok: #4ade80; --ok-soft: #12301f; --warn: #fbbf24; --warn-soft: #3a2c10; --bad: #f87171; --bad-soft: #3b1717;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 15px/1.6 "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; word-break: keep-all;
+}
+[hidden] { display: none !important; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
+
+/* 머리말 */
+.brand { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 18px; }
+.tag { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 3px 9px; border-radius: 999px; }
+.sub { color: var(--muted); margin: 8px 0 18px; }
+
+/* 상태 표시 */
+.status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.status > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.status .label { display: block; color: var(--muted); font-size: 12px; }
+.ok-text { color: var(--ok); } .bad-text { color: var(--bad); }
+@media (max-width: 560px) { .status { grid-template-columns: 1fr; } }
+
+/* 카드 */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }
+.card-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+.num { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 14px; }
+h2 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+h2 small { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.card-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.field { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+input[type=url] {
+  display: block; width: 100%; padding: 11px 12px; font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none;
+}
+input[type=url]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.chips button:hover { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.seg label { position: relative; padding: 6px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--card); color: var(--accent); box-shadow: var(--shadow); outline: 1px solid var(--line); }
+
+/* 버튼 */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
+  color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px;
+  transition: border-color .15s, filter .15s, transform .05s;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.big { width: 100%; margin-top: 18px; padding: 13px 16px; font-size: 16px; }
+.btn.small { padding: 5px 11px; font-size: 13px; border-radius: 8px; }
+.btn.ghost { background: transparent; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.done { color: var(--ok); border-color: var(--ok); }
+.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+
+.result { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.result.ok { background: var(--ok-soft); }
+.result.warn { background: var(--warn-soft); }
+.result.bad { background: var(--bad-soft); }
+.hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+
+/* 단축키 안내 */
+kbd {
+  display: inline-block; padding: 3px 7px; font: 700 12px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px;
+}
+.split-state { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 14px; font-weight: 600; }
+.split-state.ok { background: var(--ok-soft); }
+.os-label { margin-top: 14px; font-size: 12px; font-weight: 800; color: var(--muted); }
+.steps { margin: 4px 0 0; padding-left: 20px; font-size: 14px; }
+.steps li { margin: 6px 0; }
+
+/* 자료창 (연수생 타임라인 모습) */
+.phone { max-width: 420px; margin: 8px auto 0; overflow: hidden; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; }
+.phone.empty { display: grid; place-items: center; min-height: 140px; padding: 24px; text-align: center; font-size: 14px; color: var(--muted); }
+.phone.empty::before { content: "📌 자료창이 따로 떠 있어요. 그 창을 닫으면 여기로 돌아와요."; }
+.room-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 14px; background: var(--card); border-bottom: 1px solid var(--line); }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.muted { font-size: 12px; color: var(--muted); }
+.spacer { flex: 1; }
+.callout { margin: 12px 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 13px; }
+.materials { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.pin { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; font-weight: 600; }
+.divider { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.item { padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.item-head { margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.prompt { margin: 0 0 10px; padding: 10px; border-radius: 8px; background: var(--bg); font-size: 14px; }
+.item.file { display: flex; align-items: center; gap: 12px; }
+.file-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 800; }
+.file-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.file-meta span { font-size: 12px; color: var(--muted); }
+.new-chip { align-self: center; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; box-shadow: var(--shadow); }
+
+/* 따로 뜬 창(자료창·항상 위 창) */
+body.is-panel, body.is-pip { min-height: 100vh; }
+#launch-view { display: grid; place-items: center; min-height: 100vh; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<main class="wrap" id="main-view">
+  <header>
+    <div class="brand"><span class="logo">◧</span>쌤드롭 <span class="tag">화면 분할 시험 페이지</span></div>
+    <p class="sub">실제 프로그램이 아니라, <b>버튼으로 창을 자동 배치할 수 있는지</b> 직접 눌러 보는 시험용 페이지예요.</p>
+  </header>
+
+  <section class="status">
+    <div><span class="label">브라우저</span><b id="st-browser">-</b></div>
+    <div><span class="label">이 창의 폭</span><b id="st-width">-</b></div>
+    <div><span class="label">항상 위에 띄우기</span><b id="st-pip">-</b></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="num">1</span>
+      <div>
+        <h2>◧ 나란히 열기 <small>웹 실습용 · 자동 배치</small></h2>
+        <p>버튼 한 번으로 <b>실습 사이트(왼쪽)</b>와 <b>자료창(오른쪽)</b>을 화면 크기에 맞춰 나란히 놓아요.</p>
+      </div>
+    </div>
+    <label class="field" for="practice-url">실습 사이트 주소</label>
+    <input id="practice-url" type="url" value="https://www.google.com" spellcheck="false" autocomplete="off">
+    <div class="chips" id="presets">
+      <button type="button" data-url="https://www.google.com">구글</button>
+      <button type="button" data-url="https://chatgpt.com">ChatGPT</button>
+      <button type="button" data-url="https://claude.ai">Claude</button>
+      <button type="button" data-url="https://gemini.google.com">Gemini</button>
+    </div>
+    <span class="field">자료창 크기</span>
+    <div class="seg" role="radiogroup" aria-label="자료창 크기">
+      <label><input type="radio" name="ratio" value="0.3333" checked>화면의 1/3</label>
+      <label><input type="radio" name="ratio" value="0.5">화면의 1/2</label>
+    </div>
+    <button type="button" class="btn primary big" id="btn-split">◧ 나란히 열기</button>
+    <div class="result" id="split-result" hidden></div>
+    <p class="hint">브라우저는 클릭 한 번에 새 창을 <b>하나만</b> 열어 줘요. 두 번째 창이 막히면 오른쪽 자료창의 <b>[실습 사이트 열기]</b>를 한 번 더 누르면 돼요. 주소창의 팝업 차단 아이콘에서 <b>항상 허용</b>을 골라 두면 다음부터는 한 번에 열려요.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="num">2</span>
+      <div>
+        <h2>📌 항상 위에 띄우기 <small>설치형 프로그램용</small></h2>
+        <p>자료창이 작은 창으로 분리돼 <b>한글·엑셀 같은 프로그램 위에도</b> 계속 떠 있어요. 크기와 위치는 마우스로 조절해요.</p>
+      </div>
+    </div>
+    <button type="button" class="btn primary big" id="btn-pip">📌 자료창 띄우기</button>
+    <div class="result" id="pip-result" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="num">3</span>
+      <div>
+        <h2>⊞ 직접 나누기 <small>단축키 안내</small></h2>
+        <p>자동 배치를 쓰지 않을 때를 위한 안내예요. 이 창이 절반 크기가 되면 알아채고 알려 줘요.</p>
+      </div>
+    </div>
+    <div class="split-state" id="split-state"></div>
+    <div class="os-label">Windows</div>
+    <ol class="steps">
+      <li><kbd>⊞ Win</kbd> + <kbd>→</kbd> 이 창을 화면 오른쪽 절반으로</li>
+      <li>왼쪽에 뜨는 창 목록에서 <b>실습 프로그램</b>을 클릭</li>
+      <li>Windows 11은 <kbd>⊞ Win</kbd> + <kbd>Z</kbd>로 배치 모양을 고를 수도 있어요</li>
+    </ol>
+    <div class="os-label">Mac (macOS 15 이상)</div>
+    <ol class="steps">
+      <li><kbd>fn</kbd> + <kbd>control</kbd> + <kbd>→</kbd> 이 창을 화면 오른쪽 절반으로</li>
+      <li>실습 프로그램 창에서 <kbd>fn</kbd> + <kbd>control</kbd> + <kbd>←</kbd></li>
+    </ol>
+    <p class="hint">Chrome·Edge에는 탭 두 개를 한 창에 나란히 놓는 자체 분할 기능도 있어요 (Chrome: 탭을 마우스 오른쪽 버튼으로 클릭 → 분할 보기 / Edge: 메뉴 ⋯ → 분할 화면). 다만 이 기능은 웹페이지가 대신 켜 줄 수 없어요.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="num">👀</span>
+      <div>
+        <h2>자료창 미리보기</h2>
+        <p>1·2번 버튼을 누르면 떠오르는 자료창이 이런 모습이에요. (예시 자료)</p>
+      </div>
+    </div>
+    <div class="phone" id="materials-slot"></div>
+  </section>
+</main>
+
+<div id="panel-view" hidden></div>
+<div id="launch-view" hidden>실습 사이트로 이동하는 중…</div>
+
+<template id="materials-tpl">
+  <div class="mat">
+    <div class="room-bar"><span class="dot"></span><b>3월 AI 연수</b><span class="muted">자료창</span><span class="spacer"></span></div>
+    <div class="callout" hidden>👉 브라우저가 실습 창을 막았어요. 위의 <b>[실습 사이트 열기]</b>를 눌러 주세요.</div>
+    <div class="materials">
+      <div class="pin">📌 오늘 일정 · 10:00 시작 · 12:00 점심</div>
+      <div class="divider">1교시</div>
+      <article class="item">
+        <div class="item-head">💬 프롬프트 예시</div>
+        <p class="prompt">우리 반 학생 30명의 자리 배치표를 만드는 웹페이지를 만들어 줘. 이름을 누르면 자리를 바꿀 수 있게 해 줘.</p>
+        <button type="button" class="btn small" data-copy>복사</button>
+      </article>
+      <article class="item">
+        <div class="item-head">🔗 실습 사이트</div>
+        <a class="btn small" data-practice-link target="_blank" rel="noopener" href="https://www.google.com">새 탭에서 열기</a>
+      </article>
+      <div class="divider">2교시</div>
+      <article class="item file">
+        <div class="file-icon">ZIP</div>
+        <div class="file-meta"><b>실습파일.zip</b><span>24MB · 예시 파일</span></div>
+        <button type="button" class="btn small" disabled>받기</button>
+      </article>
+      <div class="new-chip">⬇ 새 자료 1개</div>
+    </div>
+  </div>
+</template>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const BASE = location.href.split('#')[0];
+  const ua = navigator.userAgent;
+  const isWin = /Windows/i.test(ua);
+  const isMac = /Macintosh|Mac OS X/i.test(ua);
+  const browser = /Whale\//.test(ua) ? '네이버 웨일'
+    : /Edg\//.test(ua) ? 'Microsoft Edge'
+    : /Chrome\//.test(ua) ? 'Chrome'
+    : /Firefox\//.test(ua) ? 'Firefox'
+    : /Safari\//.test(ua) ? 'Safari' : '알 수 없는 브라우저';
+  const version = (ua.match(/(?:Whale|Edg|Chrome|Firefox|Version)\/(\d+)/) || [])[1] || '';
+  const pipSupported = 'documentPictureInPicture' in window;
+
+  // 주소 검사: http/https만 허용
+  function normalizeUrl(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return null;
+    if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+    try {
+      const u = new URL(s);
+      return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+    } catch { return null; }
+  }
+
+  // 작업 표시줄을 뺀 화면 크기로 두 창의 자리 계산
+  function screenRects(ratio) {
+    const s = window.screen;
+    const L = s.availLeft ?? 0, T = s.availTop ?? 0, W = s.availWidth, H = s.availHeight;
+    const pw = Math.round(W * ratio);
+    return {
+      practice: { l: L, t: T, w: W - pw, h: H },
+      panel: { l: L + W - pw, t: T, w: pw, h: H },
+    };
+  }
+  const features = (r) => `popup=yes,left=${r.l},top=${r.t},width=${r.w},height=${r.h}`;
+  const encRect = (r, p) => `${p}l=${r.l}&${p}t=${r.t}&${p}w=${r.w}&${p}h=${r.h}`;
+  const readRect = (q, p) => ({ l: +q.get(p + 'l') || 0, t: +q.get(p + 't') || 0, w: +q.get(p + 'w') || 0, h: +q.get(p + 'h') || 0 });
+
+  // window.open으로 연 창은 스스로 바깥 크기와 위치를 정확히 맞출 수 있음
+  function place(r) {
+    if (!r.w || !r.h) return;
+    try { window.resizeTo(r.w, r.h); window.moveTo(r.l, r.t); } catch { /* 지원하지 않는 브라우저는 무시 */ }
+  }
+  function openPractice(url, rect) {
+    const launchUrl = `${BASE}#launch?u=${encodeURIComponent(url)}&${encRect(rect, 'p')}`;
+    return window.open(launchUrl, 'ssamPractice', features(rect));
+  }
+  function show(el, kind, msg) { el.hidden = false; el.className = `result ${kind}`; el.textContent = msg; }
+
+  function buildMaterials(practiceUrl) {
+    const node = $('#materials-tpl').content.firstElementChild.cloneNode(true);
+    if (practiceUrl) node.querySelector('[data-practice-link]').href = practiceUrl;
+    node.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-copy]');
+      if (!btn) return;
+      const text = btn.closest('.item').querySelector('.prompt').textContent.trim();
+      const win = btn.ownerDocument.defaultView; // 따로 띄운 창 안에서도 복사되도록 그 창 기준으로
+      try {
+        await win.navigator.clipboard.writeText(text);
+      } catch {
+        const ta = win.document.createElement('textarea');
+        ta.value = text; win.document.body.append(ta); ta.select();
+        win.document.execCommand('copy'); ta.remove();
+      }
+      btn.textContent = '복사됨 ✓'; btn.classList.add('done');
+      setTimeout(() => { btn.textContent = '복사'; btn.classList.remove('done'); }, 1500);
+    });
+    return node;
+  }
+
+  const [mode, query = ''] = location.hash.slice(1).split('?');
+  const q = new URLSearchParams(query);
+
+  // ── 실습 창: 자리를 맞춘 뒤 실습 사이트로 이동 ──
+  if (mode === 'launch') {
+    $('#main-view').hidden = true;
+    $('#launch-view').hidden = false;
+    const url = normalizeUrl(q.get('u'));
+    place(readRect(q, 'p'));
+    if (url) setTimeout(() => location.replace(url), 150);
+    else $('#launch-view').textContent = '실습 사이트 주소가 올바르지 않아요.';
+    return;
+  }
+
+  // ── 자료창(오른쪽) ──
+  if (mode === 'panel') {
+    document.title = '자료창 · 쌤드롭';
+    document.body.classList.add('is-panel');
+    $('#main-view').hidden = true;
+    const view = $('#panel-view');
+    view.hidden = false;
+    const url = normalizeUrl(q.get('u'));
+    const self = readRect(q, 's');
+    const prac = readRect(q, 'p');
+    place(self);
+    window.addEventListener('hashchange', () => location.reload()); // 같은 창을 다시 쓸 때 자리 다시 맞춤
+
+    const node = buildMaterials(url);
+    const bar = node.querySelector('.room-bar');
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button'; openBtn.className = 'btn small primary'; openBtn.textContent = '◧ 실습 사이트 열기';
+    const fixBtn = document.createElement('button');
+    fixBtn.type = 'button'; fixBtn.className = 'btn small ghost'; fixBtn.title = '창 위치 다시 맞추기'; fixBtn.textContent = '↺';
+    bar.append(openBtn, fixBtn);
+    const callout = node.querySelector('.callout');
+    if (q.get('blocked') === '1') { callout.hidden = false; openBtn.classList.add('pulse'); }
+    openBtn.addEventListener('click', () => {
+      if (!url) return;
+      if (openPractice(url, prac)) { callout.hidden = true; openBtn.classList.remove('pulse'); }
+      else alert('브라우저가 창을 막았어요. 주소창의 팝업 차단 아이콘에서 허용해 주세요.');
+    });
+    fixBtn.addEventListener('click', () => place(self));
+    view.append(node);
+    return;
+  }
+
+  // ── 시험 페이지(기본 화면) ──
+  $('#st-browser').textContent = `${browser}${version ? ' ' + version : ''}${isWin ? ' · Windows' : isMac ? ' · Mac' : ''}`;
+  const pipEl = document.createElement('span');
+  pipEl.className = pipSupported ? 'ok-text' : 'bad-text';
+  pipEl.textContent = pipSupported ? '지원 ✅' : '미지원 ❌';
+  $('#st-pip').replaceChildren(pipEl);
+
+  function updateSplitState() {
+    const ratio = window.outerWidth / window.screen.availWidth;
+    const pct = Math.round(ratio * 100);
+    $('#st-width').textContent = `화면의 ${pct}%`;
+    const el = $('#split-state');
+    if (ratio <= 0.62) {
+      el.className = 'split-state ok';
+      el.textContent = '✅ 지금 이 창은 화면을 나눠 쓰고 있어요!';
+    } else {
+      el.className = 'split-state';
+      el.textContent = `지금 이 창은 화면 폭의 ${pct}%를 쓰고 있어요. 아래 단축키로 나눠 보세요.`;
+    }
+  }
+  updateSplitState();
+  window.addEventListener('resize', updateSplitState);
+
+  const slot = $('#materials-slot');
+  let preview = null;
+  function refreshPreview() {
+    const node = buildMaterials(normalizeUrl($('#practice-url').value));
+    if (preview) preview.replaceWith(node); else slot.append(node);
+    preview = node;
+  }
+  refreshPreview();
+  $('#practice-url').addEventListener('change', refreshPreview);
+  $('#presets').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-url]');
+    if (!b) return;
+    $('#practice-url').value = b.dataset.url;
+    refreshPreview();
+  });
+
+  // 1) 나란히 열기: 자료창(오른쪽)을 먼저 열고, 이어서 실습 창(왼쪽)을 시도
+  $('#btn-split').addEventListener('click', () => {
+    const out = $('#split-result');
+    const url = normalizeUrl($('#practice-url').value);
+    if (!url) { show(out, 'bad', '실습 사이트 주소를 확인해 주세요. (예: https://www.google.com)'); return; }
+    const ratio = parseFloat(document.querySelector('input[name="ratio"]:checked').value);
+    const { practice, panel } = screenRects(ratio);
+    const panelUrl = `${BASE}#panel?u=${encodeURIComponent(url)}&${encRect(panel, 's')}&${encRect(practice, 'p')}&n=${Date.now()}`;
+    const panelWin = window.open(panelUrl, 'ssamPanel', features(panel));
+    if (!panelWin) {
+      show(out, 'bad', '❌ 브라우저가 새 창을 막았어요. 주소창의 팝업 차단 아이콘을 눌러 허용한 뒤 다시 눌러 주세요.');
+      return;
+    }
+    if (openPractice(url, practice)) {
+      show(out, 'ok', '✅ 두 창을 나란히 놓았어요. 이 시험 페이지 창은 최소화해도 돼요.');
+    } else {
+      try { panelWin.location.replace(panelUrl + '&blocked=1'); } catch { /* 무시 */ }
+      show(out, 'warn', '⚠️ 자료창만 열렸어요. 브라우저가 두 번째 창을 막았어요. 오른쪽 자료창의 [실습 사이트 열기]를 눌러 주세요. 주소창의 팝업 차단 아이콘에서 "항상 허용"을 골라 두면 다음부터 한 번에 열려요.');
+    }
+  });
+
+  // 2) 항상 위에 띄우기 (Document Picture-in-Picture)
+  let pipWin = null;
+  $('#btn-pip').addEventListener('click', async () => {
+    const out = $('#pip-result');
+    if (!pipSupported) {
+      show(out, 'bad', `이 브라우저(${browser})는 '항상 위에 띄우기'를 지원하지 않아요. Edge·Chrome 116 이상에서 열어 주세요.`);
+      return;
+    }
+    if (pipWin) { pipWin.close(); return; }
+    try {
+      pipWin = await window.documentPictureInPicture.requestWindow({ width: 400, height: 640 });
+    } catch (err) {
+      show(out, 'bad', `창을 띄우지 못했어요: ${err.message}`);
+      return;
+    }
+    const style = pipWin.document.createElement('style');
+    style.textContent = $('#app-style').textContent;
+    pipWin.document.head.append(style);
+    pipWin.document.title = '자료창 · 쌤드롭';
+    pipWin.document.body.classList.add('is-pip');
+    pipWin.document.body.append(preview);
+    slot.classList.add('empty');
+    $('#btn-pip').textContent = '📌 띄운 창 닫기';
+    show(out, 'ok', '✅ 자료창을 띄웠어요. 다른 프로그램을 눌러도 계속 위에 떠 있어요. 크기와 위치는 마우스로 조절하세요.');
+    pipWin.addEventListener('pagehide', () => {
+      slot.classList.remove('empty');
+      slot.append(preview);
+      pipWin = null;
+      $('#btn-pip').textContent = '📌 자료창 띄우기';
+    });
+  });
+})();
+</script>
+</body>
+</html>

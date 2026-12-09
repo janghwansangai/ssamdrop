@@ -1,0 +1,20 @@
+# 의존성·빌드 결과
+node_modules/
+dist/
+.wrangler/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# 비밀값 (절대 커밋 금지)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 기타
+.DS_Store
+*.log

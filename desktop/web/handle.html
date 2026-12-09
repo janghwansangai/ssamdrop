@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>쌤드롭 손잡이</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body {
+        --accent: #4f46e5;
+        --accent-2: #7c74f2;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(180deg, var(--accent-2), var(--accent));
+        color: #fff;
+        font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body.is-admin {
+        --accent: #16a34a;
+        --accent-2: #34c46c;
+      }
+      #badge {
+        writing-mode: vertical-rl;
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      #badge b {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 4px 0;
+        border-radius: 8px;
+        background: #fff;
+        color: var(--accent);
+        writing-mode: horizontal-tb;
+        min-width: 20px;
+        text-align: center;
+      }
+      body.has-new {
+        animation: glow 1.6s ease-in-out infinite;
+      }
+      @keyframes glow {
+        50% {
+          filter: brightness(1.25);
+        }
+      }
+    </style>
+  </head>
+  <body title="쌤드롭 사이드바 — 마우스를 올리면 나와요">
+    <span id="badge" hidden></span>
+    <script>
+      // 숨어 있는 사이드바의 손잡이: 새로 온 자료 수를 보여 주고, 누르면 사이드바가 나옴
+      window.setBadge = function (b) {
+        var el = document.getElementById('badge');
+        document.body.classList.toggle('is-admin', b.accent === 'admin');
+        document.body.classList.toggle('has-new', b.count > 0);
+        if (b.count > 0) {
+          el.hidden = false;
+          el.innerHTML = '';
+          el.appendChild(document.createTextNode(b.accent === 'admin' ? '새 제출' : '새 자료'));
+          var n = document.createElement('b');
+          n.textContent = String(b.count);
+          el.appendChild(n);
+          document.body.title = b.text || '';
+        } else {
+          el.hidden = true;
+          document.body.title = '쌤드롭 사이드바 — 마우스를 올리면 나와요';
+        }
+      };
+      document.addEventListener('mousedown', function () {
+        var t = window.__TAURI_INTERNALS__;
+        if (t) t.invoke('desk_show');
+      });
+    </script>
+  </body>
+</html>

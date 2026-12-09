@@ -1,0 +1,7 @@
+# 로컬 개발용 비밀값 예시 파일입니다. 실제 값은 .dev.vars 에 넣으세요 (git에 올리지 않음).
+# 배포할 때는 `npx wrangler secret put 이름` 으로 Cloudflare에 따로 저장합니다.
+
+# 관리자(강사) 비밀번호 — 8자 이상
+ADMIN_PASSWORD=
+# 로그인 쿠키 서명용 임의 문자열 — 32자 이상
+SESSION_SECRET=

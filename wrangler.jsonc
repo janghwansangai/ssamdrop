@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // 배포판 개발 폴더: 운영 중인 사이트(ssamdrop)·저장소(ssamdrop-files)와 이름이 겹치지 않게 바꿔 둠
+  "name": "ssamdrop-public",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    // 화면 주소(/, /admin 등)는 index.html로, API·파일 주소는 Worker가 먼저 처리
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/f/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "REGISTRY", "class_name": "Registry" },
+      { "name": "ROOM", "class_name": "Room" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registry", "Room"] }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "ssamdrop-public-local" }],
+  "observability": { "enabled": true }
+}

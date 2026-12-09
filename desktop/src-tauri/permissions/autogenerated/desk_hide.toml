@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-hide"
+description = "Enables the desk_hide command without any pre-configured scope."
+commands.allow = ["desk_hide"]
+
+[[permission]]
+identifier = "deny-desk-hide"
+description = "Denies the desk_hide command without any pre-configured scope."
+commands.deny = ["desk_hide"]

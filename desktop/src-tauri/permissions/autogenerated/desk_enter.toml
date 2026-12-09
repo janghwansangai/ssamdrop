@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-enter"
+description = "Enables the desk_enter command without any pre-configured scope."
+commands.allow = ["desk_enter"]
+
+[[permission]]
+identifier = "deny-desk-enter"
+description = "Denies the desk_enter command without any pre-configured scope."
+commands.deny = ["desk_enter"]

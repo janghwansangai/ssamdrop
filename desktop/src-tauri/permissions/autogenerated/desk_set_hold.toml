@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-set-hold"
+description = "Enables the desk_set_hold command without any pre-configured scope."
+commands.allow = ["desk_set_hold"]
+
+[[permission]]
+identifier = "deny-desk-set-hold"
+description = "Denies the desk_set_hold command without any pre-configured scope."
+commands.deny = ["desk_set_hold"]

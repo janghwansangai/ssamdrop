@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "쌤드롭",
+  "short_name": "쌤드롭",
+  "description": "연수 자료를 실시간으로 받는 곳",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f4f8",
+  "theme_color": "#4f46e5",
+  "shortcuts": [
+    {
+      "name": "쌤드롭 열기",
+      "short_name": "쌤드롭",
+      "description": "쌤드롭을 새 창으로 열어요",
+      "url": "/",
+      "icons": [{ "src": "/icons/trainee-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    { "src": "/icons/trainee-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/trainee-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/trainee-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
