@@ -1,7 +1,7 @@
 {
   "name": "ssamdrop-sidebar",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "쌤드롭 사이드바 — 화면 오른쪽에 붙는 쌤드롭 PC 프로그램 (Tauri)",
   "scripts": {
     "tauri": "tauri",
