@@ -253,6 +253,11 @@ export class Room extends DurableObject<Env> {
     return { members: [...byClient.values()].sort((x, y) => x.since - y.since) };
   }
 
+  /** 지금 접속한 연수생 수 (서버를 새 버전으로 바꾸기 전에 확인) */
+  liveCount(): number {
+    return this.presence().members.length;
+  }
+
   private broadcastPresence(exclude?: WebSocket): void {
     const { members } = this.presence(exclude);
     this.broadcast({ t: 'presence', online: members.length, members }, 'admin', exclude);

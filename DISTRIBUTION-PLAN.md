@@ -32,7 +32,7 @@
 ## 단계
 
 ### 0단계 — 새 폴더 (작음)
-- `/Users/janghwansang/Desktop/vibe_coging/ssamdrop-public`에 지금 코드를 복사하고 git을 시작해요.
+- `ssamdrop-public` 폴더(`lesson` 옆)에 지금 코드를 복사하고 git을 시작해요.
 - 복사에서 빼는 것: `node_modules`, `dist`, `.wrangler`, `target`, `.dev.vars`, `public/download`.
 - 지금 `lesson` 폴더와 운영 중인 사이트는 그대로 둬요.
 

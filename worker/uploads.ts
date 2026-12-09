@@ -4,11 +4,13 @@ import { getTraineeSession, requireAdmin } from './auth';
 import { type Ctx, registry } from './context';
 import { HttpError, json, readJson } from './http';
 import type { ReserveResult, StoredFile } from './registry';
+import { storeOf } from './store';
 import { cleanLine, FILE_ID, fileKey, randomId, ROOM_ID } from './util';
 
 // 파일 올리기 — 강사(자료)와 연수생(제출)이 같은 방식을 씀.
-// 작은 파일: 한 번에 / 큰 파일: 20MB 조각으로 나눠 동시에 올린 뒤 합침 (R2 multipart).
-// 연수생 파일은 R2 안에서도 그 연수생 칸(u/연수생ID/)에만 쓸 수 있음 — 칸은 로그인 정보로 정해짐.
+// 작은 파일: 한 번에 / 큰 파일: 20MB 조각으로 나눠 동시에 올린 뒤 합침.
+// 저장소는 store.ts가 정함 (기본 Durable Objects, R2를 연결했으면 R2).
+// 연수생 파일은 저장소 안에서도 그 연수생 칸(u/연수생ID/)에만 쓸 수 있음 — 칸은 로그인 정보로 정해짐.
 
 const MAX_PARTS = 10_000;
 
@@ -66,7 +68,7 @@ function contentLength(req: Request): number {
   return n;
 }
 
-/** 요청 본문을 '길이를 아는 스트림'으로 (R2에 바로 흘려보내기 위해, 메모리에 쌓지 않음) */
+/** 요청 본문을 '길이를 아는 스트림'으로 (저장소에 바로 흘려보내기 위해, 메모리에 쌓지 않음) */
 function sizedBody(req: Request, size: number): ReadableStream | null {
   if (size === 0) return null;
   if (!req.body) throw new HttpError(400, 'empty_body', '파일 내용이 비어 있어요.');
@@ -103,11 +105,8 @@ async function reserve(c: Ctx, f: StoredFile): Promise<void> {
   if (!r.ok) throw reserveError(r.reason, f.owner !== undefined);
 }
 
-export function fileMeta(name: string, type: string): R2PutOptions {
-  return {
-    httpMetadata: { contentType: type },
-    customMetadata: { name: encodeURIComponent(name) },
-  };
+function tooLarge(max: number): HttpError {
+  return new HttpError(413, 'too_large', `파일 하나는 ${Math.floor(max / 1024 ** 2)}MB까지 올릴 수 있어요.`);
 }
 
 /** 조각 크기 이하 파일: 요청 한 번으로 올리기 */
@@ -133,11 +132,12 @@ export async function simpleUpload(c: Ctx, as: UploadAs): Promise<Response> {
   await reserve(c, file);
   const key = fileKey(roomId, file.id, owner);
   const reg = registry(c.env);
+  const store = storeOf(c.env);
   try {
-    const obj = await c.env.FILES.put(key, sizedBody(c.req, size), fileMeta(file.name, file.type));
-    const done = await reg.finishFile(file.id, roomId, obj.size);
+    const stored = await store.put(key, sizedBody(c.req, size), size, file);
+    const done = await reg.finishFile(file.id, roomId, stored);
     if (!done) {
-      await c.env.FILES.delete(key);
+      await store.delete([key]);
       throw new HttpError(400, 'size_mismatch', '파일이 제대로 올라가지 않았어요. 다시 올려 주세요.');
     }
     return json({ file: toFileRef(done) });
@@ -159,14 +159,13 @@ export async function createUpload(c: Ctx, as: UploadAs): Promise<Response> {
   if (owner && size > SUB_MAX_FILE) {
     throw new HttpError(413, 'too_large', '파일 하나에 100MB까지 보낼 수 있어요.');
   }
+  const store = storeOf(c.env);
+  if (size > store.maxFile) throw tooLarge(store.maxFile);
   const file: StoredFile = { id: randomId(16), roomId, name: safeName(body.name), type: safeType(body.type), size, owner };
   await reserve(c, file);
   try {
-    const upload = await c.env.FILES.createMultipartUpload(
-      fileKey(roomId, file.id, owner),
-      fileMeta(file.name, file.type),
-    );
-    const res: UploadStart = { fileId: file.id, uploadId: upload.uploadId, partSize: PART_SIZE };
+    const uploadId = await store.createUpload(fileKey(roomId, file.id, owner), file);
+    const res: UploadStart = { fileId: file.id, uploadId, partSize: PART_SIZE };
     return json(res);
   } catch (e) {
     await registry(c.env).releaseFile(file.id);
@@ -192,8 +191,13 @@ export async function uploadPart(c: Ctx, as: UploadAs): Promise<Response> {
   const size = contentLength(c.req);
   if (size < 1 || size > PART_SIZE) throw new HttpError(413, 'too_large', '조각 크기가 올바르지 않아요.');
   try {
-    const upload = c.env.FILES.resumeMultipartUpload(fileKey(roomId, fileId, owner), uploadId);
-    const part = await upload.uploadPart(partNumber, sizedBody(c.req, size)!);
+    const part = await storeOf(c.env).uploadPart(
+      fileKey(roomId, fileId, owner),
+      uploadId,
+      partNumber,
+      sizedBody(c.req, size)!,
+      size,
+    );
     return json({ partNumber: part.partNumber, etag: part.etag });
   } catch (e) {
     if (e instanceof HttpError) throw e;
@@ -213,7 +217,7 @@ export async function completeUpload(c: Ctx, as: UploadAs): Promise<Response> {
   if (!uploadId || parts.length === 0 || parts.length > MAX_PARTS) {
     throw new HttpError(400, 'bad_upload', '업로드 정보가 올바르지 않아요.');
   }
-  const uploaded: R2UploadedPart[] = parts.map((p: unknown) => {
+  const uploaded = parts.map((p: unknown) => {
     const part = p as { partNumber?: unknown; etag?: unknown };
     if (
       typeof part?.partNumber !== 'number' ||
@@ -227,16 +231,17 @@ export async function completeUpload(c: Ctx, as: UploadAs): Promise<Response> {
   });
 
   const key = fileKey(roomId, fileId, owner);
-  let obj: R2Object;
+  const store = storeOf(c.env);
+  let size: number;
   try {
-    obj = await c.env.FILES.resumeMultipartUpload(key, uploadId).complete(uploaded);
+    size = await store.completeUpload(key, uploadId, uploaded);
   } catch (e) {
     console.error('조각 합치기 실패', e);
     throw new HttpError(400, 'complete_failed', '파일을 합치지 못했어요. 다시 올려 주세요.');
   }
-  const done = await registry(c.env).finishFile(fileId, roomId, obj.size);
+  const done = await registry(c.env).finishFile(fileId, roomId, size);
   if (!done || done.owner !== owner) {
-    await c.env.FILES.delete(key);
+    await store.delete([key]);
     throw new HttpError(400, 'size_mismatch', '파일이 제대로 올라가지 않았어요. 다시 올려 주세요.');
   }
   return json({ file: toFileRef(done) });
@@ -249,7 +254,7 @@ export async function abortUpload(c: Ctx, as: UploadAs): Promise<Response> {
   const uploadId = c.url.searchParams.get('uploadId');
   if (uploadId && uploadId.length <= 1024) {
     try {
-      await c.env.FILES.resumeMultipartUpload(fileKey(roomId, fileId, owner), uploadId).abort();
+      await storeOf(c.env).abortUpload(fileKey(roomId, fileId, owner), uploadId);
     } catch {
       // 이미 끝났거나 없는 업로드
     }
@@ -269,14 +274,16 @@ export async function copyToRoom(env: Env, roomId: string, src: FileRef, fromRoo
   const r = await reg.reserveFile(file);
   if (!r.ok) throw reserveError(r.reason, false);
   const key = fileKey(roomId, file.id);
+  const store = storeOf(env);
   try {
-    const obj = await env.FILES.get(fileKey(fromRoomId, src.id, src.owner));
-    if (!obj) throw new HttpError(404, 'file_gone', '원본 파일을 찾을 수 없어요.');
-    const body = obj.size === 0 ? '' : obj.body.pipeThrough(new FixedLengthStream(obj.size));
-    const put = await env.FILES.put(key, body, fileMeta(file.name, file.type));
-    const done = await reg.finishFile(file.id, roomId, put.size);
+    const got = await store.get(fileKey(fromRoomId, src.id, src.owner));
+    if (got.kind !== 'body') throw new HttpError(404, 'file_gone', '원본 파일을 찾을 수 없어요.');
+    const size = got.meta.size;
+    const body = got.body && size > 0 ? got.body.pipeThrough(new FixedLengthStream(size)) : null;
+    const stored = await store.put(key, body, size, file);
+    const done = await reg.finishFile(file.id, roomId, stored);
     if (!done) {
-      await env.FILES.delete(key);
+      await store.delete([key]);
       throw new HttpError(500, 'copy_failed', '파일을 복사하지 못했어요. 다시 시도해 주세요.');
     }
     return done;

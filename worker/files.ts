@@ -1,10 +1,11 @@
 import { IMAGE_TYPES, VIDEO_TYPES } from '../shared/limits';
 import { getAdminSession, getTraineeSession } from './auth';
 import type { Ctx } from './context';
-import { CLIENT_ID, decodeName, FILE_ID, fileKey, ROOM_ID } from './util';
+import { type FileMeta, readOpts, storeOf } from './store';
+import { CLIENT_ID, FILE_ID, fileKey, ROOM_ID } from './util';
 
 // 파일 내려받기 / 바로 보기.
-// R2는 내려받기 트래픽 요금이 없음. Range 요청을 지원해서 영상 건너뛰기·이어받기가 됨.
+// 저장소(Durable Objects 또는 R2)에서 흘려보냄. Range 요청을 지원해서 영상 건너뛰기·이어받기가 됨.
 
 /** 브라우저 안에서 바로 열어도 안전한 형식 (SVG·HTML 등은 항상 내려받기로) */
 const INLINE_TYPES = new Set([
@@ -70,14 +71,15 @@ function htmlType(head: Uint8Array): string {
 
 async function servePreview(c: Ctx, key: string): Promise<Response> {
   if (!fromFrame(c.req)) return plain(403, '미리 보기는 쌤드롭 화면 안에서만 열 수 있어요.');
-  const obj = await c.env.FILES.get(key);
-  if (!obj) return plain(404, '파일을 찾을 수 없어요.');
-  const name = decodeName(obj.customMetadata?.name);
-  if (!isHtmlFile(name, obj.httpMetadata?.contentType ?? '') || obj.size > MAX_PREVIEW_BYTES) {
-    await obj.body.cancel();
-    return plain(415, obj.size > MAX_PREVIEW_BYTES ? '파일이 커서 미리 볼 수 없어요. 받아서 열어 주세요.' : 'HTML 파일만 미리 볼 수 있어요.');
+  const store = storeOf(c.env);
+  const meta = await store.head(key);
+  if (!meta) return plain(404, '파일을 찾을 수 없어요.');
+  if (!isHtmlFile(meta.name, meta.type) || meta.size > MAX_PREVIEW_BYTES) {
+    return plain(415, meta.size > MAX_PREVIEW_BYTES ? '파일이 커서 미리 볼 수 없어요. 받아서 열어 주세요.' : 'HTML 파일만 미리 볼 수 있어요.');
   }
-  const buf = new Uint8Array(await obj.arrayBuffer());
+  const got = await store.get(key);
+  if (got.kind !== 'body') return plain(404, '파일을 찾을 수 없어요.');
+  const buf = got.body ? new Uint8Array(await new Response(got.body).arrayBuffer()) : new Uint8Array();
   return htmlPreview(c.req, buf, htmlType(buf.subarray(0, 2048)));
 }
 
@@ -91,22 +93,13 @@ function contentDisposition(kind: 'inline' | 'attachment', name: string): string
   return `${kind}; filename="${fallback}"; filename*=UTF-8''${encodeRFC5987(name)}`;
 }
 
-function rangeOf(r: R2Range, size: number): { start: number; end: number } {
-  if ('suffix' in r && typeof r.suffix === 'number') {
-    return { start: Math.max(0, size - r.suffix), end: size - 1 };
-  }
-  const offset = 'offset' in r && typeof r.offset === 'number' ? r.offset : 0;
-  const length = 'length' in r && typeof r.length === 'number' ? r.length : size - offset;
-  return { start: offset, end: Math.min(size, offset + length) - 1 };
-}
-
-function setFileHeaders(h: Headers, obj: R2Object, url: URL): void {
-  const type = obj.httpMetadata?.contentType ?? 'application/octet-stream';
+function setFileHeaders(h: Headers, meta: FileMeta, url: URL): void {
+  const type = meta.type || 'application/octet-stream';
   const inline = INLINE_TYPES.has(type) && url.searchParams.get('dl') !== '1';
   h.set('Content-Type', type);
-  h.set('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', decodeName(obj.customMetadata?.name)));
-  h.set('ETag', obj.httpEtag);
-  h.set('Last-Modified', obj.uploaded.toUTCString());
+  h.set('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', meta.name));
+  h.set('ETag', meta.etag);
+  h.set('Last-Modified', new Date(meta.uploaded).toUTCString());
   h.set('Accept-Ranges', 'bytes');
   // 같은 주소의 파일 내용은 절대 바뀌지 않으므로 브라우저에 오래 저장
   h.set('Cache-Control', 'private, max-age=31536000, immutable');
@@ -147,39 +140,32 @@ export async function serveFile(c: Ctx): Promise<Response> {
   const key = fileKey(roomId, fileId, owner);
   if (c.req.method === 'GET' && c.url.searchParams.get('view') === 'html') return servePreview(c, key);
   const headers = new Headers();
+  const store = storeOf(c.env);
 
   if (c.req.method === 'HEAD') {
-    const head = await c.env.FILES.head(key);
+    const head = await store.head(key);
     if (!head) return plain(404, '파일을 찾을 수 없어요.');
     setFileHeaders(headers, head, c.url);
     headers.set('Content-Length', String(head.size));
     return new Response(null, { headers });
   }
 
-  let obj: R2ObjectBody | R2Object | null;
-  try {
-    obj = await c.env.FILES.get(key, { range: c.req.headers, onlyIf: c.req.headers });
-  } catch {
+  const got = await store.get(key, readOpts(c.req.headers));
+  if (got.kind === 'missing') return plain(404, '파일을 찾을 수 없어요.');
+  if (got.kind === 'unsatisfiable') {
     // 파일 크기를 벗어난 Range 요청
-    const head = await c.env.FILES.head(key);
-    if (!head) return plain(404, '파일을 찾을 수 없어요.');
-    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${head.size}` } });
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${got.size}` } });
   }
-  if (!obj) return plain(404, '파일을 찾을 수 없어요.');
-  setFileHeaders(headers, obj, c.url);
+  setFileHeaders(headers, got.meta, c.url);
+  // 브라우저에 이미 같은 파일이 있음
+  if (got.kind === 'not_modified') return new Response(null, { status: 304, headers });
 
-  if (!('body' in obj)) {
-    // 브라우저에 이미 같은 파일이 있음
-    const conditionalGet = c.req.headers.has('If-None-Match') || c.req.headers.has('If-Modified-Since');
-    return new Response(null, { status: conditionalGet ? 304 : 412, headers });
-  }
-
-  if (c.req.headers.has('Range') && obj.range) {
-    const { start, end } = rangeOf(obj.range, obj.size);
-    headers.set('Content-Range', `bytes ${start}-${end}/${obj.size}`);
+  const { meta, start, end, body } = got;
+  if (got.partial) {
+    headers.set('Content-Range', `bytes ${start}-${end}/${meta.size}`);
     headers.set('Content-Length', String(end - start + 1));
-    return new Response(obj.body, { status: 206, headers });
+    return new Response(body, { status: 206, headers });
   }
-  headers.set('Content-Length', String(obj.size));
-  return new Response(obj.body, { headers });
+  headers.set('Content-Length', String(meta.size));
+  return new Response(body, { headers });
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-update-ready"
+description = "Enables the desk_update_ready command without any pre-configured scope."
+commands.allow = ["desk_update_ready"]
+
+[[permission]]
+identifier = "deny-desk-update-ready"
+description = "Denies the desk_update_ready command without any pre-configured scope."
+commands.deny = ["desk_update_ready"]

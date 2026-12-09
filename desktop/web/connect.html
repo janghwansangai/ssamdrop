@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>연결할 쌤드롭 주소</title>
+    <link rel="stylesheet" href="local.css" />
+  </head>
+  <body class="page">
+    <main class="wrap">
+      <header class="head">
+        <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#4f46e5" />
+          <path
+            d="M32 15v22m0 0-8.5-8.5M32 37l8.5-8.5M18 41v4a4 4 0 0 0 4 4h20a4 4 0 0 0 4-4v-4"
+            fill="none"
+            stroke="#fff"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <div>
+          <h1>연결할 쌤드롭 주소</h1>
+          <p class="sub">강사님이 알려 준 쌤드롭 주소를 넣어요.</p>
+        </div>
+      </header>
+
+      <form id="form" class="card" autocomplete="off">
+        <label class="label" for="addr">쌤드롭 주소</label>
+        <div class="row">
+          <input
+            id="addr"
+            class="input"
+            inputmode="url"
+            spellcheck="false"
+            autocapitalize="off"
+            placeholder="예) ssamdrop.kim.workers.dev"
+          />
+          <button type="submit" class="btn primary" id="check">확인</button>
+        </div>
+        <p class="help" id="help">브라우저 주소창에 보이는 쌤드롭 주소를 그대로 붙여 넣어도 돼요.</p>
+        <p class="error" id="error" role="alert" hidden></p>
+      </form>
+
+      <section id="confirm" class="card confirm" hidden aria-live="polite">
+        <p class="ok">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          쌤드롭 서버가 맞아요
+        </p>
+        <p class="ask">이 주소에 연결할까요?</p>
+        <p class="target" id="target"></p>
+        <p class="meta" id="meta"></p>
+        <p class="note" id="note" hidden>다른 주소에서 바꾸면 사이드바가 잠깐 닫혔다가 새 주소로 다시 열려요.</p>
+        <div class="actions">
+          <button type="button" class="btn" id="cancel">취소</button>
+          <button type="button" class="btn primary" id="go">이 주소에 연결</button>
+        </div>
+      </section>
+
+      <section id="recentBox" class="recent" hidden>
+        <h2>최근 주소</h2>
+        <ul id="recent"></ul>
+      </section>
+
+      <button type="button" class="link back" id="back" hidden>← 지금 연결된 쌤드롭으로 돌아가기</button>
+    </main>
+
+    <script>
+      // '연결할 쌤드롭 주소' — 주소 확인(/api/hello)과 연결은 프로그램(Rust)이 맡고, 이 화면은 묻고 보여 주기만 함
+      (function () {
+        var t = window.__TAURI_INTERNALS__;
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var form = $('form');
+        var addr = $('addr');
+        var checkBtn = $('check');
+        var error = $('error');
+        var confirmBox = $('confirm');
+        var goBtn = $('go');
+        var info = { current: null, recent: [], pending: null, dev: false };
+        var checked = null;
+        var busy = false;
+
+        function call(cmd, args) {
+          if (!t) return Promise.reject('사이드바 프로그램 안에서만 쓸 수 있어요.');
+          return t.invoke(cmd, args);
+        }
+
+        function label(origin) {
+          return String(origin).replace(/^https?:\/\//, '').replace(/\/$/, '');
+        }
+
+        function showError(msg) {
+          error.textContent = msg;
+          error.hidden = !msg;
+          addr.setAttribute('aria-invalid', msg ? 'true' : 'false');
+        }
+
+        function setBusy(on, text) {
+          busy = on;
+          checkBtn.disabled = on;
+          addr.disabled = on;
+          checkBtn.textContent = on ? text || '확인 중…' : '확인';
+        }
+
+        function renderRecent() {
+          var list = $('recent');
+          list.textContent = '';
+          info.recent.forEach(function (origin) {
+            var li = document.createElement('li');
+            var pick = document.createElement('button');
+            pick.type = 'button';
+            pick.className = 'pick';
+            pick.textContent = label(origin);
+            pick.title = origin;
+            if (origin === info.current) {
+              var now = document.createElement('small');
+              now.textContent = '지금 연결됨';
+              pick.appendChild(now);
+            }
+            pick.addEventListener('click', function () {
+              addr.value = label(origin);
+              check(origin);
+            });
+            li.appendChild(pick);
+            if (origin !== info.current) {
+              var del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'forget';
+              del.setAttribute('aria-label', label(origin) + ' 목록에서 지우기');
+              del.title = '목록에서 지우기';
+              del.textContent = '×';
+              del.addEventListener('click', function () {
+                call('desk_forget', { origin: origin }).then(function (recent) {
+                  info.recent = recent;
+                  renderRecent();
+                });
+              });
+              li.appendChild(del);
+            }
+            list.appendChild(li);
+          });
+          $('recentBox').hidden = info.recent.length === 0;
+        }
+
+        function check(raw) {
+          if (busy) return;
+          showError('');
+          confirmBox.hidden = true;
+          setBusy(true);
+          call('desk_check_server', { url: raw })
+            .then(function (s) {
+              checked = s;
+              $('target').textContent = s.label;
+              $('meta').textContent = s.version ? '쌤드롭 ' + s.version : '';
+              $('note').hidden = !info.current || info.current === s.origin;
+              goBtn.textContent = info.current === s.origin ? '이 주소 그대로 쓰기' : '이 주소에 연결';
+              confirmBox.hidden = false;
+              goBtn.focus();
+            })
+            .catch(function (e) {
+              showError(String(e));
+              addr.focus();
+            })
+            .then(function () {
+              setBusy(false);
+            });
+        }
+
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var v = addr.value.trim();
+          if (!v) {
+            showError('주소를 넣어 주세요.');
+            addr.focus();
+            return;
+          }
+          check(v);
+        });
+
+        $('cancel').addEventListener('click', function () {
+          confirmBox.hidden = true;
+          checked = null;
+          addr.focus();
+        });
+
+        goBtn.addEventListener('click', function () {
+          if (!checked) return;
+          goBtn.disabled = true;
+          goBtn.textContent = '연결하는 중…';
+          call('desk_connect', { origin: checked.origin }).catch(function (e) {
+            goBtn.disabled = false;
+            goBtn.textContent = '이 주소에 연결';
+            showError(String(e));
+          });
+        });
+
+        $('back').addEventListener('click', function () {
+          call('desk_enter');
+        });
+
+        call('desk_connect_info')
+          .then(function (i) {
+            info = i;
+            if (i.dev) $('help').textContent += ' (개발용: http://localhost:5173 도 돼요)';
+            $('back').hidden = !i.current;
+            renderRecent();
+            if (i.pending) {
+              // 쌤드롭 사이트의 [사이드바로 열기]로 받은 주소 → 바로 확인하고 물어봄
+              addr.value = label(i.pending);
+              check(i.pending);
+            } else {
+              addr.focus();
+            }
+          })
+          .catch(function (e) {
+            showError(String(e));
+          });
+      })();
+    </script>
+  </body>
+</html>

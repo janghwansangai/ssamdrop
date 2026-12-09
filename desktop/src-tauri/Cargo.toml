@@ -1,6 +1,6 @@
 [package]
 name = "ssamdrop-sidebar"
-version = "0.1.4"
+version = "0.2.0"
 description = "쌤드롭 사이드바 — 화면 오른쪽에 붙는 쌤드롭 PC 프로그램"
 edition = "2021"
 publish = false
@@ -15,10 +15,20 @@ tauri-build = { version = "2.5", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2.7"
-tauri-plugin-single-instance = "2.5"
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tauri-plugin-deep-link = "2.6"
+# 쌤드롭 서버 확인(/api/hello) — 운영체제의 보안 연결(맥 Security, 윈도우 SChannel)을 써서 따로 빌드할 것이 없음
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "multipart", "http2", "charset", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+# 내 연수 서버 만들기: Cloudflare 열쇠는 이 PC의 암호 보관함(맥 키체인 / 윈도우 자격 증명 관리자)에만
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+base64 = "0.22"
+getrandom = "0.3"
+tokio = { version = "1", features = ["time"] }
+# 사이드바 자동 업데이트 (공개 저장소 Releases의 latest.json + 서명 확인)
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 
 # 윈도우 '자리 차지'(AppBar)·맨 위로 올리기 — 타우리와 같은 판
 [target.'cfg(windows)'.dependencies]

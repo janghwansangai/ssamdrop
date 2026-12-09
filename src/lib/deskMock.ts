@@ -1,6 +1,7 @@
 // 개발용(npm run dev)에서만: 브라우저로 사이드바 프로그램 화면을 미리 보기 — 주소 뒤에 ?desk=mock
 // 프로그램이 넣어 주는 값을 흉내 내고, 프로그램에 보낸 명령은 window.__deskCalls 에 쌓음.
-// 숨김 흉내: window.__deskMock.shown(false) / 배포용 빌드에는 들어가지 않음.
+// 숨김 흉내: window.__deskMock.shown(false) · 새 버전 받아 둠 흉내: window.__deskMock.ready = '0.2.1'
+// 배포용 빌드에는 들어가지 않음.
 
 if (import.meta.env.DEV) {
   const KEY = 'sd.deskMock';
@@ -20,7 +21,7 @@ if (import.meta.env.DEV) {
     };
     const calls: Array<[string, unknown]> = [];
     const d = {
-      version: '0.0.1',
+      version: '0.2.0',
       os: 'windows' as const,
       state: null as S | null,
       listeners: [] as Array<(s: S) => void>,
@@ -31,16 +32,19 @@ if (import.meta.env.DEV) {
     };
     (window as unknown as Record<string, unknown>).__SSAMDROP_DESK__ = d;
     (window as unknown as Record<string, unknown>).__deskCalls = calls;
-    (window as unknown as Record<string, unknown>).__deskMock = {
+    const mock = {
+      ready: null as string | null,
       shown(v: boolean) {
         state.shown = v;
         push();
       },
     };
+    (window as unknown as Record<string, unknown>).__deskMock = mock;
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
       invoke: async (cmd: string, args?: Record<string, unknown>) => {
         calls.push([cmd, args]);
         if (cmd === 'desk_state') return { ...state };
+        if (cmd === 'desk_update_ready') return mock.ready;
         if (cmd === 'desk_set_mode') state.mode = args?.mode;
         if (cmd === 'desk_set_width') state.width = args?.width;
         if (cmd === 'desk_set_monitor') state.monitor = args?.index;

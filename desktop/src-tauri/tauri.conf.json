@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "쌤드롭 사이드바",
   "mainBinaryName": "SsamDropSidebar",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "identifier": "kr.hwansang.ssamdrop.sidebar",
   "build": {
     "frontendDist": "../web"
@@ -11,13 +11,23 @@
     "windows": [],
     "security": {
       "csp": null,
-      "capabilities": ["local", "remote-ssamdrop"]
+      "capabilities": ["local"]
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI4MkU3OTBCQzI4MzU5NjIKUldSaVdZUENDM2t1dU1pYVN0bzVZL2ZtZzdUZGp3YlIyM2xtT0FpT0prWXUweVF1QnV0OXh5UVEK",
+      "endpoints": ["https://github.com/janghwansangai/ssamdrop/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    },
+    "deep-link": { "desktop": { "schemes": ["ssamdrop"] } }
   },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg", "nsis"],
     "category": "Education",
+    "createUpdaterArtifacts": true,
+    "resources": { "../server/": "server/" },
     "shortDescription": "화면 오른쪽에 붙는 쌤드롭",
     "longDescription": "쌤드롭(연수 자료 실시간 전송)을 화면 오른쪽에 붙는 사이드바로 띄워요. 고정·자동 숨김을 고를 수 있어요.",
     "copyright": "쌤드롭",

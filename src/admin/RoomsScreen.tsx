@@ -11,18 +11,22 @@ import {
   LogOut,
   Plus,
   Presentation,
+  Settings,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { MAX_ROOM_NAME } from '../../shared/limits';
-import type { AdminOverview, RoomInfo, StorageUsage } from '../../shared/types';
+import type { AdminOverview, RoomInfo, ServerSettings, StorageUsage } from '../../shared/types';
 import { DesktopAppButton } from '../components/DesktopApp';
 import { useToast } from '../components/Toaster';
 import { ConfirmButton, Logo, usePopover } from '../components/ui';
 import { api, errorMessage, isUnauthorized } from '../lib/api';
+import { isNewer } from '../lib/desktopApp';
 import { cls, formatBytes, formatDate } from '../lib/format';
 import { DuplicateDialog } from './DuplicateDialog';
 import { AddressShow } from './panels';
+import { ServerDialog } from './ServerDialog';
 
 export function StorageBar({ usage }: { usage: StorageUsage }) {
   const ratio = usage.cap > 0 ? usage.used / usage.cap : 0;
@@ -39,7 +43,9 @@ export function StorageBar({ usage }: { usage: StorageUsage }) {
       <div className="progress">
         <span style={{ width: `${Math.max(1, Math.min(100, ratio * 100))}%` }} />
       </div>
-      <p className="storage-note">무료 범위(10GB) 안에서만 쓰도록 9GB에서 막혀요. 지난 연수방을 지우면 공간이 돌아와요.</p>
+      <p className="storage-note">
+        Cloudflare 무료 범위 안에서만 쓰도록 {formatBytes(usage.cap)}에서 막혀요. 지난 연수방을 지우면 공간이 돌아와요.
+      </p>
     </div>
   );
 }
@@ -55,6 +61,9 @@ export function RoomsScreen({ navigate, onAuthLost }: { navigate: (to: string) =
   const [showArchived, setShowArchived] = useState(false);
   /** 접속 주소 크게 보기 */
   const [showAddress, setShowAddress] = useState(false);
+  /** ⚙ 서버 설정 (짧은 주소·새 버전 안내) */
+  const [showServer, setShowServer] = useState(false);
+  const [server, setServer] = useState<ServerSettings | null>(null);
 
   const load = useCallback(() => {
     api<AdminOverview>('/api/admin/rooms')
@@ -65,6 +74,14 @@ export function RoomsScreen({ navigate, onAuthLost }: { navigate: (to: string) =
   useEffect(() => {
     load();
   }, [load]);
+
+  // 새 버전이 나왔는지 (사이드바 프로그램 없이 브라우저만 쓰는 선생님도 알 수 있게)
+  useEffect(() => {
+    api<ServerSettings>('/api/admin/settings')
+      .then(setServer)
+      .catch(() => undefined);
+  }, []);
+  const update = server?.latest && isNewer(server.latest, server.version) ? server.latest : null;
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -142,19 +159,28 @@ export function RoomsScreen({ navigate, onAuthLost }: { navigate: (to: string) =
             type="button"
             className="btn btn-sm btn-soft address-btn"
             onClick={() => setShowAddress(true)}
-            title="선생님들이 들어올 주소(hwansang.kr/s/drop)를 화면에 크게 띄워요"
+            title="연수생이 들어올 주소를 화면에 크게 띄워요"
           >
             <Presentation size={15} />
             <span className="address-btn-label">접속 주소 크게</span>
           </button>
-          <a className="btn btn-sm btn-ghost" href="/check" title="연수 장소 인터넷이 충분히 빠른지 확인">
+          <a className="btn btn-sm btn-ghost" href="/check" title="연결 점검 — 연수 장소 인터넷이 충분히 빠른지 확인">
             <Gauge size={15} />
-            연결 점검
+            <span className="topbar-label">연결 점검</span>
           </a>
           <DesktopAppButton />
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void logout()}>
+          <button
+            type="button"
+            className={cls('icon-btn', update && 'has-dot')}
+            aria-label="서버 설정"
+            title="서버 설정 — 접속 주소 · 짧은 주소 · 버전"
+            onClick={() => setShowServer(true)}
+          >
+            <Settings size={18} />
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void logout()} title="로그아웃">
             <LogOut size={15} />
-            로그아웃
+            <span className="topbar-label">로그아웃</span>
           </button>
         </div>
       </header>
@@ -199,6 +225,15 @@ export function RoomsScreen({ navigate, onAuthLost }: { navigate: (to: string) =
             </p>
           )}
         </form>
+
+        {update && (
+          <button type="button" className="server-update-bar" onClick={() => setShowServer(true)}>
+            <Sparkles size={16} />
+            <span>
+              <b>쌤드롭 새 버전 {update}</b> · 사이드바 프로그램 ⋯ 메뉴의 [내 서버도 새 버전으로]로 바꿔요. 연수가 없는 시간에 해 주세요.
+            </span>
+          </button>
+        )}
 
         {data && <StorageBar usage={data.usage} />}
 
@@ -290,6 +325,7 @@ export function RoomsScreen({ navigate, onAuthLost }: { navigate: (to: string) =
       </main>
 
       {showAddress && <AddressShow onClose={() => setShowAddress(false)} />}
+      {showServer && <ServerDialog onClose={() => setShowServer(false)} onAuthLost={onAuthLost} onLoaded={setServer} />}
       {dup && (
         <DuplicateDialog
           room={dup}

@@ -22,7 +22,12 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     .map(|a| a.iter().filter_map(|m| m.get("label").and_then(|l| l.as_str()).map(String::from)).collect())
     .unwrap_or_default();
 
+  let ready = crate::update::ready_version();
   let menu = Menu::new(app)?;
+  if let Some(v) = &ready {
+    menu.append(&MenuItem::with_id(app, "update", format!("새 버전({v})으로 다시 시작"), true, None::<&str>)?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+  }
   menu.append(&MenuItem::with_id(app, "show", "사이드바 보이기", true, None::<&str>)?)?;
   menu.append(&PredefinedMenuItem::separator(app)?)?;
   menu.append(&CheckMenuItem::with_id(
@@ -52,9 +57,13 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
   menu.append(&MenuItem::with_id(app, "go-trainee", "연수생 화면", true, None::<&str>)?)?;
   menu.append(&MenuItem::with_id(app, "go-admin", "강사 화면", true, None::<&str>)?)?;
   menu.append(&MenuItem::with_id(app, "reload", "새로 고침", true, None::<&str>)?)?;
+  menu.append(&MenuItem::with_id(app, "connect", "다른 연수 주소로 바꾸기…", true, None::<&str>)?)?;
+  menu.append(&MenuItem::with_id(app, "setup", "내 연수 서버 (만들기·새 버전)…", true, None::<&str>)?)?;
+  menu.append(&MenuItem::with_id(app, "report", "오류 신고…", true, None::<&str>)?)?;
   menu.append(&PredefinedMenuItem::separator(app)?)?;
   menu.append(&MenuItem::with_id(app, "quit", "쌤드롭 사이드바 끝내기", true, None::<&str>)?)?;
-  *LAST.lock().unwrap_or_else(|e| e.into_inner()) = format!("{mode}|{monitor}|{}", monitors.join(","));
+  *LAST.lock().unwrap_or_else(|e| e.into_inner()) =
+    format!("{mode}|{monitor}|{}|{}", monitors.join(","), ready.unwrap_or_default());
   Ok(menu)
 }
 
@@ -86,14 +95,15 @@ pub fn refresh(app: &AppHandle) {
   let st = dock::state(app);
   let json = serde_json::to_value(&st).unwrap_or_default();
   let key = format!(
-    "{}|{}|{}",
+    "{}|{}|{}|{}",
     json.get("mode").and_then(|m| m.as_str()).unwrap_or(""),
     json.get("monitor").and_then(|m| m.as_u64()).unwrap_or(0),
     json
       .get("monitors")
       .and_then(|m| m.as_array())
       .map(|a| a.iter().filter_map(|m| m.get("label").and_then(|l| l.as_str())).collect::<Vec<_>>().join(","))
-      .unwrap_or_default()
+      .unwrap_or_default(),
+    crate::update::ready_version().unwrap_or_default()
   );
   if *LAST.lock().unwrap_or_else(|e| e.into_inner()) == key {
     return;
@@ -104,7 +114,10 @@ pub fn refresh(app: &AppHandle) {
 }
 
 fn go(app: &AppHandle, path: &str) {
-  let base = dock::with(app, |d| d.base.clone());
+  let Some(base) = dock::with(app, |d| d.base.clone()) else {
+    crate::show_connect(app);
+    return;
+  };
   if let (Some(main), Ok(u)) = (app.get_webview_window(dock::MAIN), base.join(path)) {
     let _ = main.navigate(u);
   }
@@ -119,16 +132,28 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     "mode-autohide" => dock::set_mode(app, Mode::Autohide),
     "go-trainee" => go(app, "/"),
     "go-admin" => go(app, "/admin"),
+    "setup" => crate::show_setup(app),
+    "report" => {
+      use tauri_plugin_opener::OpenerExt;
+      let _ = app.opener().open_url(crate::commands::report_url("트레이 메뉴"), None::<&str>);
+    }
+    "connect" => {
+      dock::with(app, |d| d.pending = None);
+      crate::show_connect(app);
+    }
     "reload" => {
       if let Some(main) = app.get_webview_window(dock::MAIN) {
         let _ = main.eval("location.reload()");
       }
       dock::reveal(app, true);
     }
-    "quit" => {
-      crate::appbar::undock();
-      app.exit(0);
+    "update" => {
+      let app = app.clone();
+      tauri::async_runtime::spawn(async move {
+        let _ = crate::update::restart_now(&app).await;
+      });
     }
+    "quit" => crate::update::quit(app),
     other => {
       if let Some(i) = other.strip_prefix("mon-").and_then(|n| n.parse::<usize>().ok()) {
         dock::set_monitor(app, i);

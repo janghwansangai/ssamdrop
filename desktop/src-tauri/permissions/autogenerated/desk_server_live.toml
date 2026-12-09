@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-server-live"
+description = "Enables the desk_server_live command without any pre-configured scope."
+commands.allow = ["desk_server_live"]
+
+[[permission]]
+identifier = "deny-desk-server-live"
+description = "Denies the desk_server_live command without any pre-configured scope."
+commands.deny = ["desk_server_live"]

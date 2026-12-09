@@ -12,10 +12,16 @@
   "durable_objects": {
     "bindings": [
       { "name": "REGISTRY", "class_name": "Registry" },
-      { "name": "ROOM", "class_name": "Room" }
+      { "name": "ROOM", "class_name": "Room" },
+      // 파일 저장 상자 (파일 하나 = 상자 하나) — 결제 수단 없이 무료 플랜에서 파일 보관
+      { "name": "BLOBS", "class_name": "FileBlob" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registry", "Room"] }],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "ssamdrop-public-local" }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Registry", "Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["FileBlob"] }
+  ],
+  // R2(더 큰 공간)를 쓰려면: Cloudflare에 결제 수단을 등록하고 R2 버킷을 만든 뒤 아래 줄의 // 를 지움
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "ssamdrop-files" }],
   "observability": { "enabled": true }
 }

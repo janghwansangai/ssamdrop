@@ -207,6 +207,38 @@ export interface CheckInfo {
   country: string;
 }
 
+/** 쌤드롭 서버 확인 (/api/hello) — 사이드바 프로그램이 연결하기 전에 쌤드롭 서버가 맞는지 봄 */
+export interface Hello {
+  app: 'ssamdrop';
+  version: string;
+  /** 선생님이 ⚙ 서버 설정에 넣은 짧은 주소 (없으면 화면에 이 서버 주소를 그대로 보여 줌) */
+  shortUrl?: string;
+}
+
+/** ⚙ 서버 설정 (강사만) */
+export interface ServerSettings {
+  shortUrl?: string;
+  /** 이 서버에 올라가 있는 쌤드롭 버전 */
+  version: string;
+  /** 공용 배포 창구의 최신 버전 (알 수 없으면 없음) */
+  latest?: string;
+}
+
+/** 사이드바 설치 파일 하나 */
+export interface DistFile {
+  file: string;
+  size: number;
+  /** 받는 주소 (공용 배포 창구) */
+  url: string;
+}
+
+/** 공용 배포 창구의 새 버전 정보 (/api/dist — 서버가 대신 받아 옴) */
+export interface DistLatest {
+  version: string;
+  windows?: DistFile;
+  mac?: DistFile;
+}
+
 export interface ApiErrorBody {
   error: string;
   message: string;

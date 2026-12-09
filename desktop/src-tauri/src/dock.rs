@@ -79,7 +79,14 @@ pub struct Area {
 
 pub struct Dock {
   pub settings: Settings,
-  pub base: url::Url,
+  /// 연결한 쌤드롭 주소 (아직 고르지 않았으면 없음)
+  pub base: Option<url::Url>,
+  /// 이번에 켠 뒤 사이드바 명령을 허용한 주소가 있는지 (있으면 주소를 바꿀 때 프로그램을 다시 켬)
+  pub allowed_once: bool,
+  /// [사이드바로 열기] 링크로 받은, 아직 확인을 기다리는 주소
+  pub pending: Option<String>,
+  /// 이번에 /api/hello로 쌤드롭 서버임을 확인한 주소들
+  pub verified: std::collections::HashSet<String>,
   pub shown: bool,
   pub hold: bool,
   pub focused: bool,
@@ -102,11 +109,14 @@ pub struct Dock {
 pub struct DockState(pub Mutex<Dock>);
 
 impl Dock {
-  pub fn new(settings: Settings, base: url::Url) -> Self {
+  pub fn new(settings: Settings, base: Option<url::Url>) -> Self {
     let now = Instant::now();
     Self {
       settings,
       base,
+      allowed_once: false,
+      pending: None,
+      verified: Default::default(),
       shown: true,
       hold: false,
       focused: false,
@@ -593,7 +603,7 @@ pub fn set_monitor(app: &AppHandle, index: usize) {
 /// 지금 보는 화면 주소를 기억 (다음에 켜면 그 화면으로)
 pub fn remember(app: &AppHandle, url: &url::Url) {
   let s = with(app, |d| {
-    if url.origin() != d.base.origin() {
+    if d.base.as_ref().is_none_or(|b| url.origin() != b.origin()) {
       return None;
     }
     let path = url.path().to_string();

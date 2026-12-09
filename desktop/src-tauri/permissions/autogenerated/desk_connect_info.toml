@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-connect-info"
+description = "Enables the desk_connect_info command without any pre-configured scope."
+commands.allow = ["desk_connect_info"]
+
+[[permission]]
+identifier = "deny-desk-connect-info"
+description = "Denies the desk_connect_info command without any pre-configured scope."
+commands.deny = ["desk_connect_info"]

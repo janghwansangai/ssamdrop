@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-setup-deploy"
+description = "Enables the desk_setup_deploy command without any pre-configured scope."
+commands.allow = ["desk_setup_deploy"]
+
+[[permission]]
+identifier = "deny-desk-setup-deploy"
+description = "Denies the desk_setup_deploy command without any pre-configured scope."
+commands.deny = ["desk_setup_deploy"]

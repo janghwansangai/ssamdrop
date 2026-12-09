@@ -18,7 +18,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_ROOM_NAME } from '../../shared/limits';
 import type { Item, ItemKind, Member, RoomInfo } from '../../shared/types';
@@ -27,7 +27,7 @@ import { useToast } from '../components/Toaster';
 import { ConfirmButton, copyText, usePopover } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { cls, formatTime, itemLabel } from '../lib/format';
-import { SHORT_LABEL, SHORT_URL } from '../lib/site';
+import { useSiteAddress } from '../lib/site';
 import { useViewWindow } from '../lib/view';
 import type { ConnState } from '../lib/realtime';
 import { normalizeUrl } from '../trainee/split';
@@ -131,30 +131,31 @@ export function MembersButton({ conn, online, members }: { conn: ConnState; onli
   );
 }
 
-/** 프로젝터에 크게 띄우는 입장 안내 */
-/** 좁은 화면에서 주소가 줄바꿈될 때 단어 가운데가 아니라 '/' 뒤에서만 끊기게 */
-function BreakAtSlash({ text }: { text: string }) {
-  const parts = text.split('/');
+/** 좁은 화면에서 주소가 줄바꿈될 때 단어 가운데가 아니라 '/'·'.' 뒤에서만 끊기게 */
+function BreakAddress({ text }: { text: string }) {
+  const parts = text.split(/(?<=[/.])/);
   return (
     <>
       {parts.map((part, i) => (
         <span key={i}>
           {part}
-          {i < parts.length - 1 && (
-            <>
-              /<wbr />
-            </>
-          )}
+          {i < parts.length - 1 && <wbr />}
         </span>
       ))}
     </>
   );
 }
 
-/** 접속 주소 크게 보기: 연수 시작할 때 화면에 띄워 선생님들이 짧은 주소로 들어오게 함 */
+/** 주소 길이에 맞춰 글자 크기를 정함 (긴 workers.dev 주소도 한 줄에 들어가게) */
+function urlStyle(label: string): CSSProperties {
+  return { '--len': Math.max(14, label.length) } as CSSProperties;
+}
+
+/** 접속 주소 크게 보기: 연수 시작할 때 화면에 띄워 선생님들이 이 서버(또는 짧은 주소)로 들어오게 함 */
 export function AddressShow({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const win = useViewWindow();
+  const addr = useSiteAddress();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -172,12 +173,13 @@ export function AddressShow({ onClose }: { onClose: () => void }) {
       <div className="join-info-inner" onClick={(e) => e.stopPropagation()}>
         <p className="join-info-room">쌤드롭 접속 주소</p>
         <p className="join-info-label">인터넷 주소창(맨 위)에 입력하세요</p>
-        <p className="join-info-url is-short">
-          <BreakAtSlash text={SHORT_LABEL} />
+        <p className="join-info-url is-short" style={urlStyle(addr.label)}>
+          <BreakAddress text={addr.label} />
         </p>
+        {addr.short && <p className="join-info-alt">또는 {addr.ownLabel}</p>}
         <p className="join-info-hint">들어가면 강사가 알려 주는 입장코드 4자리를 넣어요</p>
         <figure className="join-info-qr">
-          <QrCode text={SHORT_URL} label="쌤드롭 접속 주소 QR 코드" />
+          <QrCode text={addr.url} label="쌤드롭 접속 주소 QR 코드" />
           <figcaption>휴대폰·태블릿은 카메라로 찍으면 바로 들어와요</figcaption>
         </figure>
         <div className="join-info-actions">
@@ -185,13 +187,13 @@ export function AddressShow({ onClose }: { onClose: () => void }) {
             type="button"
             className="btn"
             onClick={async () => {
-              if (await copyText(SHORT_URL)) toast('접속 주소를 복사했어요. 메신저에 붙여 넣어 보내세요.', 'success');
+              if (await copyText(addr.url)) toast('접속 주소를 복사했어요. 메신저에 붙여 넣어 보내세요.', 'success');
             }}
           >
             <Copy size={16} />
             주소 복사
           </button>
-          <a className="btn" href={SHORT_URL} target="_blank" rel="noopener noreferrer">
+          <a className="btn" href={addr.url} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={16} />
             열어 보기
           </a>
@@ -206,6 +208,7 @@ export function JoinInfo({ room, onClose }: { room: RoomInfo; onClose: () => voi
   const toast = useToast();
   const link = `${location.origin}/?code=${room.code}`;
   const win = useViewWindow();
+  const addr = useSiteAddress();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,8 +226,8 @@ export function JoinInfo({ room, onClose }: { room: RoomInfo; onClose: () => voi
       <div className="join-info-inner" onClick={(e) => e.stopPropagation()}>
         <p className="join-info-room">{room.name}</p>
         <p className="join-info-label">① 인터넷 주소창에 입력</p>
-        <p className="join-info-url">
-          <BreakAtSlash text={SHORT_LABEL} />
+        <p className="join-info-url" style={urlStyle(addr.label)}>
+          <BreakAddress text={addr.label} />
         </p>
         <p className="join-info-label">② 입장코드</p>
         <p className="join-info-code">

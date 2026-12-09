@@ -3981,19 +3981,27 @@ a.join-foot:hover {
 }
 
 .join-info-url {
-  font-size: clamp(28px, 5.6vw, 80px);
+  /* --len: 주소 글자 수 — 긴 주소(…workers.dev)도 한 줄에 들어가게 줄여 줌 */
+  font-size: clamp(26px, min(5.6vw, calc(150vw / var(--len, 18))), 80px);
   font-weight: 850;
   letter-spacing: -0.02em;
   word-break: keep-all;
 }
 
-/* 접속 주소 크게 보기: 짧은 주소는 더 크게, 한 줄로 */
+/* 접속 주소 크게 보기: 주소 하나만 더 크게, 한 줄로 */
 .join-info-url.is-short {
   margin: 6px 0 4px;
-  font-size: clamp(28px, 8.4vw, 132px);
+  font-size: clamp(26px, min(8.4vw, calc(150vw / var(--len, 18))), 132px);
   letter-spacing: -0.03em;
   word-break: keep-all;
   overflow-wrap: normal;
+}
+
+.join-info-alt {
+  font-size: clamp(15px, 1.7vw, 24px);
+  font-weight: 600;
+  opacity: 0.6;
+  word-break: break-all;
 }
 
 .join-info-hint {
@@ -4042,9 +4050,10 @@ a.join-foot:hover {
   border-color: rgb(255 255 255 / 0.35);
 }
 
-/* 강사 첫 화면 위쪽: 접속 주소 크게 (좁으면 그림만) */
+/* 강사 첫 화면 위쪽: 접속 주소 크게·연결 점검·로그아웃 (좁으면 그림만) */
 @media (max-width: 480px) {
-  .address-btn-label {
+  .address-btn-label,
+  .topbar-label {
     display: none;
   }
 }
@@ -4094,6 +4103,103 @@ a.join-foot:hover {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ⚙ 서버 설정 */
+.server-address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.server-address b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.server-update {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 12px;
+  background: var(--accent-weak);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.server-update svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+
+.server-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.server-actions {
+  align-items: center;
+}
+
+.server-version {
+  margin-right: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* 새 버전이 나왔을 때 ⚙ 단추의 빨간 점 */
+.icon-btn.has-dot {
+  position: relative;
+}
+
+.icon-btn.has-dot::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* 강사 첫 화면: 새 버전 안내 줄 */
+.server-update-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 14px;
+  background: var(--accent-weak);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.server-update-bar svg {
+  flex: none;
+  color: var(--accent-text);
 }
 
 .danger-zone {
@@ -5698,14 +5804,44 @@ a.mine-label:hover {
   letter-spacing: -0.02em;
 }
 
+/* 위: 쌤드롭 · 강사 / 아래: 연결된 주소 (늘 보이게) */
+.desk-brand-text {
+  min-width: 0;
+  display: grid;
+  line-height: 1.15;
+}
+
+.desk-brand-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.desk-host {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.desk-menu-host b {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+
 .desk-who {
-  padding: 0 6px;
-  border-radius: 6px;
+  padding: 0 5px;
+  border-radius: 5px;
   background: var(--me-weak);
   color: var(--me);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 750;
-  line-height: 18px;
+  line-height: 15px;
 }
 
 .desk-seg {
@@ -6080,6 +6216,39 @@ a.mine-label:hover {
   color: var(--faint);
   font-size: 13px;
   font-weight: 650;
+}
+
+.desktop-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+}
+
+.desktop-open-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  line-height: 1.4;
+}
+
+.desktop-open-text > b {
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.desktop-open-text > span {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.desktop-open .btn {
+  flex: none;
+  text-decoration: none;
 }
 
 .desktop-version {

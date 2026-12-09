@@ -26,6 +26,7 @@ import {
 import { checkDown, checkInfo, checkUp } from './check';
 import { type Ctx, checkOrigin, clientIp, type Handler, registry, roomStub } from './context';
 import { htmlPreview, plain, serveFile } from './files';
+import { dist, getSettings, hello, live, putSettings } from './site';
 import { errorResponse, HttpError, json, optString, positiveInt, readJson, reqString, validUrl } from './http';
 import type { RoomPatch, StoredFile } from './registry';
 import type { ImportItem, ItemData, SubData } from './room';
@@ -39,8 +40,10 @@ import {
   type UploadAs,
   uploadPart,
 } from './uploads';
+import { storeOf } from './store';
 import { CLIENT_ID, FILE_ID, fileKey, ITEM_ID, randomId, ROOM_ID, SUB_ID } from './util';
 
+export { FileBlob } from './blob';
 export { Registry } from './registry';
 export { Room } from './room';
 
@@ -332,16 +335,19 @@ async function importItems(c: Ctx): Promise<Response> {
 async function deleteRoom(c: Ctx): Promise<Response> {
   await requireAdmin(c.req, c.env);
   const roomId = roomIdParam(c);
+  // 장부에서 지우고, 이 방의 파일(연수생 제출 포함)은 장부가 곧바로 차례로 지움 (registry.ts 알람)
   const existed = await registry(c.env).deleteRoom(roomId);
   if (!existed) throw new HttpError(404, 'room_not_found', '연수방을 찾을 수 없어요.');
   await roomStub(c.env, roomId).destroy();
-  // 이 방의 파일(연수생 제출 포함)을 R2에서 모두 지움 (1000개씩)
+  // R2를 쓰면: 장부에 없는 남은 조각까지 이 방 칸을 통째로 지움 (1000개씩)
+  const bucket = (c.env as Env & { FILES?: R2Bucket }).FILES;
   let cursor: string | undefined;
-  do {
-    const list = await c.env.FILES.list({ prefix: `r/${roomId}/`, cursor, limit: 1000 });
-    if (list.objects.length > 0) await c.env.FILES.delete(list.objects.map((o) => o.key));
-    cursor = list.truncated ? list.cursor : undefined;
-  } while (cursor);
+  while (bucket) {
+    const list = await bucket.list({ prefix: `r/${roomId}/`, cursor, limit: 1000 });
+    if (list.objects.length > 0) await bucket.delete(list.objects.map((o) => o.key));
+    if (!list.truncated) break;
+    cursor = list.cursor;
+  }
   return json({ ok: true });
 }
 
@@ -392,11 +398,11 @@ function compact<T extends object>(data: T): T {
   return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) as T;
 }
 
-/** 파일을 R2와 장부에서 지움 */
+/** 파일을 저장소와 장부에서 지움 */
 async function removeStoredFiles(env: Env, roomId: string, files: (FileRef | undefined)[]): Promise<void> {
   const list = files.filter((f): f is FileRef => f !== undefined);
   if (list.length === 0) return;
-  await env.FILES.delete(list.map((f) => fileKey(roomId, f.id, f.owner)));
+  await storeOf(env).delete(list.map((f) => fileKey(roomId, f.id, f.owner)));
   await registry(env).removeFiles(list.map((f) => f.id));
 }
 
@@ -769,6 +775,11 @@ function uploadRoutes(prefix: string, as: UploadAs): Route[] {
 }
 
 const routes: Route[] = [
+  route('GET', '/api/hello', hello),
+  route('GET', '/api/dist', dist),
+  route('GET', '/api/live', live),
+  route('GET', '/api/admin/settings', getSettings),
+  route('PUT', '/api/admin/settings', putSettings),
   route('POST', '/api/join', join),
   route('GET', '/api/me', me),
   route('POST', '/api/leave', leave),

@@ -4,6 +4,11 @@ dist/
 .wrangler/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+# 사이드바 안에 넣는 서버 꾸러미 (scripts/pack-server.mjs가 만듦)
+desktop/server/*
+!desktop/server/README.md
+# 사이드바 설치 파일 묶음 (desktop/scripts/release.mjs가 만듦 → GitHub Releases에 올림)
+desktop/release/
 
 # 비밀값 (절대 커밋 금지)
 .dev.vars

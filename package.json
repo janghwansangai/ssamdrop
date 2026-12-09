@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "preview": "npm run build && vite preview",
     "deploy": "echo \"배포판 폴더예요: 지금 운영 중인 쌤드롭 사이트로 올리지 않아요 (DISTRIBUTION-PLAN.md)\" && exit 1",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && node scripts/check-version.mjs",
     "cf-typegen": "wrangler types",
     "test:smoke": "node scripts/smoke-test.mjs",
     "test:load": "node scripts/load-test.mjs",

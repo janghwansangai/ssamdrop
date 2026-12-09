@@ -1,6 +1,6 @@
-import { ChevronsRight, Download, Laptop, MonitorDown, Pin, ShieldAlert, X } from 'lucide-react';
+import { AppWindow, ChevronsRight, Download, Laptop, MonitorDown, Pin, ShieldAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { type DesktopFile, type DesktopLatest, downloadHref, fetchLatest } from '../lib/desktopApp';
+import { type DesktopFile, type DesktopLatest, downloadHref, fetchLatest, sidebarLink } from '../lib/desktopApp';
 import { cls, formatBytes } from '../lib/format';
 import { detectOS, isMobile } from '../lib/platform';
 import { isDesk } from '../lib/desk';
@@ -93,6 +93,19 @@ export function DesktopAppDialog({ onClose }: { onClose: () => void }) {
         </div>
         {latest?.version && <p className="desktop-version">버전 {latest.version} · 쌤드롭 화면은 설치 뒤에도 늘 최신으로 열려요</p>}
 
+        <div className="desktop-open">
+          <span className="desktop-open-text">
+            <b>이미 설치했어요</b>
+            <span>
+              사이드바를 열고 이 쌤드롭 주소(<b>{window.location.host}</b>)로 연결해요. 프로그램이 한 번 더 물어봐요.
+            </span>
+          </span>
+          <a className="btn btn-soft" href={sidebarLink()}>
+            <AppWindow size={16} />
+            사이드바로 열기
+          </a>
+        </div>
+
         <section className="desktop-guide">
           <div className="desktop-guide-head">
             <ShieldAlert size={16} />
@@ -136,7 +149,7 @@ export function DesktopAppDialog({ onClose }: { onClose: () => void }) {
             </ol>
           )}
           <p className="desktop-guide-why">
-            유료 개발자 인증서로 서명하지 않은 프로그램이라 뜨는 안내예요. 쌤드롭 사이트에서 받은 파일이면 안심하고 열어도 돼요.
+            유료 개발자 인증서로 서명하지 않은 프로그램이라 뜨는 안내예요. 이 받기 창에서 받은 파일이면 안심하고 열어도 돼요.
           </p>
         </section>
       </div>
@@ -173,7 +186,12 @@ function DownloadCard({
         </span>
       </span>
       {file ? (
-        <a className={cls('btn', primary ? 'btn-primary' : 'btn-soft')} href={downloadHref(file)} download={file.file}>
+        <a
+          className={cls('btn', primary ? 'btn-primary' : 'btn-soft')}
+          href={downloadHref(file)}
+          download={file.file}
+          rel="noopener noreferrer"
+        >
           <Download size={16} />
           받기
         </a>

@@ -66,6 +66,12 @@ export function deskVersion(): string {
   return g()?.version ?? '';
 }
 
+/** 0.2.0부터: 연결할 쌤드롭 주소 고르기 · 내 연수 서버 만들기 (그 전 프로그램에는 없는 명령) */
+export function deskCanSwitch(): boolean {
+  const v = deskVersion().split('.').map(Number);
+  return (v[0] ?? 0) > 0 || (v[1] ?? 0) >= 2;
+}
+
 async function call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   const t = window.__TAURI_INTERNALS__;
   if (!t) return null;
@@ -95,7 +101,15 @@ export const desk = {
   pause: (ms: number) => call('desk_pause', { ms }),
   setMonitor: (index: number) => call('desk_set_monitor', { index }),
   showFile: (path: string) => call('desk_show_file', { path }),
+  /** 연결할 쌤드롭 주소 고르기 화면으로 (프로그램 안 화면) */
+  connectScreen: () => call('desk_connect_screen'),
+  /** 내 연수 서버 만들기 · 새 버전으로 바꾸기 화면으로 (프로그램 안 화면) */
+  setupScreen: () => call('desk_setup_screen'),
   quit: () => call('desk_quit'),
+  /** 0.2부터: 뒤에서 받아 둔 사이드바 새 버전 (없으면 null) */
+  updateReady: () => call<string | null>('desk_update_ready'),
+  /** 받아 둔 새 버전을 설치하고 다시 켜기 */
+  updateRestart: () => call('desk_update_restart'),
 };
 
 /** 프로그램이 알려 주는 지금 상태 (사이드바 프로그램이 아니면 null) */

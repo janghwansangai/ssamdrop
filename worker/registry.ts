@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { STORAGE_CAP, SUB_MAX_BYTES_PER_ROOM, SUB_MAX_BYTES_PER_TRAINEE } from '../shared/limits';
+import { SUB_MAX_BYTES_PER_ROOM, SUB_MAX_BYTES_PER_TRAINEE } from '../shared/limits';
 import type { AdminOverview, RoomInfo, StorageUsage } from '../shared/types';
 import { fileKey, randomId } from './util';
+import { storeOf } from './store';
 
 // 전체에 하나뿐인 관리 장부: 연수방 목록·입장코드, 파일 용량 장부, 로그인/입장 시도 횟수.
 
@@ -47,6 +48,8 @@ const MAX_ROOMS = 100;
 const PENDING_TTL = 24 * 60 * 60 * 1000;
 /** 정리 작업을 다시 확인하는 간격 */
 const CLEANUP_EVERY = 6 * 60 * 60 * 1000;
+/** 알람 한 번에 저장소에서 지우는 파일 수 (요청 한도 안에서) */
+const TRASH_BATCH = 100;
 const WINDOW = 10 * 60 * 1000;
 /** 입장코드 틀림 허용: 10분에 30번 */
 const JOIN_LIMIT = 30;
@@ -104,6 +107,8 @@ export class Registry extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS files_room ON files(room_id);
       CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS attempts_k ON attempts(k, ts);
+      CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY);
     `);
     // 2단계: 연수생이 올린 파일의 주인 칸 추가 (이미 있으면 그대로)
     const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(files)').toArray();
@@ -225,11 +230,33 @@ export class Registry extends DurableObject<Env> {
     return { room: toRoom(row), sameCode };
   }
 
-  deleteRoom(id: string): boolean {
+  /** 보관하지 않은(연수생이 들어올 수 있는) 연수방 ID */
+  openRoomIds(): string[] {
+    return this.sql
+      .exec<{ id: string }>('SELECT id FROM rooms WHERE archived_at IS NULL ORDER BY created_at DESC')
+      .toArray()
+      .map((r) => r.id);
+  }
+
+  /** 연수방 지우기: 장부에서 빼고, 그 방 파일은 버릴 목록(trash)에 넣어 곧 지움 */
+  async deleteRoom(id: string): Promise<boolean> {
     const existed = this.getRoom(id) !== null;
+    const files = this.sql.exec<FileRow>('SELECT * FROM files WHERE room_id = ?', id).toArray();
     this.sql.exec('DELETE FROM rooms WHERE id = ?', id);
     this.sql.exec('DELETE FROM files WHERE room_id = ?', id);
+    await this.discard(files);
     return existed;
+  }
+
+  /** 파일을 버릴 목록에 넣고 알람을 1초 뒤로 당김 (한 번에 많이 지우면 요청 한도를 넘으므로 나눠서) */
+  private async discard(files: FileRow[]): Promise<void> {
+    if (files.length === 0) return;
+    for (const f of files) {
+      this.sql.exec('INSERT OR IGNORE INTO trash (key) VALUES (?)', fileKey(f.room_id, f.id, f.owner ?? undefined));
+    }
+    const soon = Date.now() + 1000;
+    const at = await this.ctx.storage.getAlarm();
+    if (at === null || at > soon) await this.ctx.storage.setAlarm(soon);
   }
 
   private codeTaken(code: string): boolean {
@@ -242,6 +269,18 @@ export class Registry extends DurableObject<Env> {
       const code = String(1000 + (n % 9000));
       if (!isEasyCode(code) && !this.codeTaken(code)) return code;
     }
+  }
+
+  // ───────── 서버 설정 (짧은 주소 등) ─────────
+
+  getSetting(k: string): string | null {
+    return this.sql.exec<{ v: string }>('SELECT v FROM settings WHERE k = ?', k).toArray()[0]?.v ?? null;
+  }
+
+  /** null이면 지움 */
+  setSetting(k: string, v: string | null): void {
+    if (v === null) this.sql.exec('DELETE FROM settings WHERE k = ?', k);
+    else this.sql.exec('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v);
   }
 
   // ───────── 입장·로그인 (무작위 대입 막기) ─────────
@@ -315,7 +354,7 @@ export class Registry extends DurableObject<Env> {
   }
 
   getUsage(): StorageUsage {
-    return { used: this.sumSize(''), cap: STORAGE_CAP };
+    return { used: this.sumSize(''), cap: storeOf(this.env).cap };
   }
 
   /** 올리기 전에 용량을 먼저 잡아 둠 (여러 파일을 동시에 올려도 상한을 넘지 않게) */
@@ -325,7 +364,8 @@ export class Registry extends DurableObject<Env> {
     // 보관한 연수방에는 연수생이 더 보낼 수 없음
     if (f.owner && room.archivedAt) return { ok: false, reason: 'archived' };
     this.sql.exec("DELETE FROM files WHERE status = 'pending' AND created_at <= ?", Date.now() - PENDING_TTL);
-    if (this.getUsage().used + f.size > STORAGE_CAP) return { ok: false, reason: 'full' };
+    const usage = this.getUsage();
+    if (usage.used + f.size > usage.cap) return { ok: false, reason: 'full' };
     if (f.owner) {
       const mine = this.sumSize(' AND room_id = ? AND owner = ?', f.roomId, f.owner);
       if (mine + f.size > SUB_MAX_BYTES_PER_TRAINEE) return { ok: false, reason: 'trainee_full' };
@@ -391,22 +431,33 @@ export class Registry extends DurableObject<Env> {
     for (const id of fileIds) this.sql.exec('DELETE FROM files WHERE id = ?', id);
   }
 
-  /** 예약 알람: 올리다 멈췄거나 올리고 끝내 쓰지 않은 파일을 지워 용량을 돌려줌 */
+  /**
+   * 예약 알람
+   * ① 올리다 멈췄거나 올리고 끝내 쓰지 않은 파일을 버릴 목록에 넣어 용량을 돌려줌
+   * ② 버릴 목록의 파일을 저장소에서 지움 (한 번에 TRASH_BATCH개씩, 남으면 1초 뒤 이어서)
+   */
   async alarm(): Promise<void> {
     const cutoff = Date.now() - PENDING_TTL;
     const stale = this.sql
       .exec<FileRow>("SELECT * FROM files WHERE status IN ('pending', 'done') AND created_at <= ?", cutoff)
       .toArray();
-    const done = stale.filter((f) => f.status === 'done');
-    for (let i = 0; i < done.length; i += 1000) {
-      const batch = done.slice(i, i + 1000);
-      await this.env.FILES.delete(batch.map((f) => fileKey(f.room_id, f.id, f.owner ?? undefined)));
+    for (const f of stale) {
+      this.sql.exec('INSERT OR IGNORE INTO trash (key) VALUES (?)', fileKey(f.room_id, f.id, f.owner ?? undefined));
+      this.sql.exec('DELETE FROM files WHERE id = ?', f.id);
     }
-    // 올리다 멈춘 조각은 R2 수명 규칙(lifecycle)이 정리함 — 장부에서만 지움
-    for (const f of stale) this.sql.exec('DELETE FROM files WHERE id = ?', f.id);
+    const batch = this.sql
+      .exec<{ key: string }>('SELECT key FROM trash LIMIT ?', TRASH_BATCH)
+      .toArray()
+      .map((r) => r.key);
+    if (batch.length > 0) {
+      await storeOf(this.env).delete(batch);
+      for (const key of batch) this.sql.exec('DELETE FROM trash WHERE key = ?', key);
+    }
+    const trashLeft = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM trash').one().n;
     const left = this.sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM files WHERE status IN ('pending', 'done')")
       .one().n;
-    if (left > 0) await this.ctx.storage.setAlarm(Date.now() + CLEANUP_EVERY);
+    if (trashLeft > 0) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    else if (left > 0) await this.ctx.storage.setAlarm(Date.now() + CLEANUP_EVERY);
   }
 }

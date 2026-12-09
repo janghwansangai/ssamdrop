@@ -1,5 +1,8 @@
 import {
   ArrowLeftRight,
+  Bug,
+  Globe,
+  Server,
   ChevronsRight,
   ExternalLink,
   Ellipsis,
@@ -12,8 +15,9 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
-import { type DeskMode, desk, deskOS, deskVersion, useDeskState } from '../lib/desk';
+import { type DeskMode, desk, deskCanSwitch, deskOS, deskVersion, useDeskState } from '../lib/desk';
 import { fetchLatest, isNewer } from '../lib/desktopApp';
+import { openReport } from '../lib/report';
 import { cls, hostOf } from '../lib/format';
 import { loadFlag, saveFlag } from '../lib/storage';
 import { TEXT_SCALES } from '../trainee/usePip';
@@ -48,6 +52,7 @@ export function DeskBar() {
   const admin = document.documentElement.dataset.app === 'admin';
   const [text, setText] = useState(loadDeskText);
   const [update, setUpdate] = useState<string | null>(null);
+  const [ready, setReady] = useState<string | null>(null);
 
   // 받은 파일이 다 저장되면 알림 (프로그램이 '다운로드' 폴더에 저장)
   useEffect(() => {
@@ -62,12 +67,19 @@ export function DeskBar() {
     };
   }, [toast]);
 
-  // 새 버전이 나왔는지 (하루에 한 번 정도면 충분 — 쌤드롭 화면 자체는 늘 최신)
+  // 새 버전이 나왔는지 (쌤드롭 화면 자체는 늘 최신)
+  // - 0.2부터: 프로그램이 스스로 새 버전을 받아 둠 → 받아 두었으면 [새 버전으로 다시 시작]
+  // - 0.1.x: 받기 화면을 열어 직접 설치
+  const autoUpdate = deskCanSwitch();
   useEffect(() => {
+    if (autoUpdate) {
+      void desk.updateReady().then((v) => setReady(v ?? null));
+      return;
+    }
     void fetchLatest().then((l) => {
       if (l && isNewer(l.version, deskVersion())) setUpdate(l.version);
     });
-  }, []);
+  }, [autoUpdate, menu.open]);
 
   // 숨어 있다 다시 나올 때 살짝 밝아지며 나타남 · 숨을 때 열린 메뉴는 닫음
   const shown = state?.shown ?? true;
@@ -112,10 +124,15 @@ export function DeskBar() {
   return (
     <>
       <div className={cls('desk-bar', admin && 'is-admin')} role="toolbar" aria-label="사이드바">
-        <span className="desk-brand">
+        <span className="desk-brand" title={`연결된 쌤드롭: ${window.location.origin}`}>
           <Logo size={18} withName={false} />
-          <b>쌤드롭</b>
-          <span className="desk-who">{admin ? '강사' : '연수생'}</span>
+          <span className="desk-brand-text">
+            <span className="desk-brand-top">
+              <b>쌤드롭</b>
+              <span className="desk-who">{admin ? '강사' : '연수생'}</span>
+            </span>
+            <span className="desk-host">{window.location.host}</span>
+          </span>
         </span>
         <span className="desk-seg" role="group" aria-label="사이드바 보이는 방식">
           <button
@@ -147,7 +164,7 @@ export function DeskBar() {
         <span className="pop-wrap" ref={menu.ref}>
           <button
             type="button"
-            className={cls('desk-icon', menu.open && 'is-on', update && 'has-dot')}
+            className={cls('desk-icon', menu.open && 'is-on', (update || ready) && 'has-dot')}
             aria-label="사이드바 설정"
             title="폭 · 글자 크기 · 화면 바꾸기"
             aria-haspopup="menu"
@@ -228,6 +245,52 @@ export function DeskBar() {
                 <RefreshCw size={15} />
                 새로 고침
               </button>
+              {deskCanSwitch() && (
+                <>
+                  <span className="menu-sep" />
+                  <span className="pip-menu-label desk-menu-host">
+                    연결된 주소 <b>{window.location.host}</b>
+                  </span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      menu.setOpen(false);
+                      void desk.connectScreen();
+                    }}
+                  >
+                    <Globe size={15} />
+                    다른 연수 주소로 바꾸기
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      menu.setOpen(false);
+                      void desk.setupScreen();
+                    }}
+                  >
+                    <Server size={15} />내 연수 서버 (만들기·새 버전)
+                  </button>
+                </>
+              )}
+              {ready && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="desk-update"
+                  onClick={() => {
+                    menu.setOpen(false);
+                    // 설치되면 프로그램이 다시 켜져서 여기로 돌아오지 않음 — 돌아왔으면 설치하지 못한 것
+                    void desk.updateRestart().then(() => {
+                      setReady(null);
+                      toast('새 버전을 설치하지 못했어요. 사이드바를 끝냈다가 다시 켜 주세요.', 'error');
+                    });
+                  }}
+                >
+                  <Sparkles size={15} />새 버전({ready})으로 다시 시작
+                </button>
+              )}
               {update && (
                 <button
                   type="button"
@@ -242,6 +305,17 @@ export function DeskBar() {
                   <Sparkles size={15} />새 버전 받기 ({update})
                 </button>
               )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  menu.setOpen(false);
+                  openReport(admin ? '사이드바 강사 화면' : '사이드바 연수생 화면');
+                }}
+              >
+                <Bug size={15} />
+                오류 신고
+              </button>
               <span className="menu-sep" />
               <button type="button" role="menuitem" className="menu-danger" onClick={() => void desk.quit()}>
                 <Power size={15} />

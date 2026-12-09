@@ -4,6 +4,7 @@
 // 기본 주소: http://localhost:5173 (다른 주소는 BASE=https://... 로 지정 → 강사 비밀번호를 물어봄)
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { adminPassword } from './password.mjs';
 
@@ -237,6 +238,30 @@ await test('올바른 비밀번호 → 로그인 쿠키(HttpOnly, SameSite=Lax)'
   assert(/HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie), `쿠키 속성 확인: ${cookie.replace(/=[^;]+;/, '=…;')}`);
 });
 
+await test('서버 확인(/api/hello): 로그인 없이 쌤드롭·버전만 알려 줌', async () => {
+  const r = await outsider.json('GET', '/api/hello');
+  eq(r.status, 200, '상태');
+  eq(r.data?.app, 'ssamdrop', 'app');
+  assert(/^\d+\.\d+\.\d+$/.test(r.data?.version ?? ''), `버전 모양: ${r.data?.version}`);
+  eq(Object.keys(r.data).filter((k) => !['app', 'version', 'shortUrl'].includes(k)).length, 0, '다른 값 없음');
+});
+
+await test('서버 설정(짧은 주소): 강사만, https만, 지우기', async () => {
+  eq((await outsider.json('GET', '/api/admin/settings')).status, 401, '로그인 없이 보기');
+  eq((await trainee.json('PUT', '/api/admin/settings', { json: { shortUrl: 'bit.ly/x' } })).status, 401, '연수생이 바꾸기');
+  const before = await admin.json('GET', '/api/admin/settings');
+  eq(before.status, 200, '강사 보기');
+  const set = await admin.json('PUT', '/api/admin/settings', { json: { shortUrl: 'bit.ly/우리연수' } });
+  eq(set.status, 200, '저장');
+  eq(set.data?.shortUrl, 'https://bit.ly/%EC%9A%B0%EB%A6%AC%EC%97%B0%EC%88%98', 'https를 붙여 저장');
+  eq((await outsider.json('GET', '/api/hello')).data?.shortUrl, set.data.shortUrl, '입장 화면에 보임');
+  for (const bad of ['javascript:alert(1)', 'http://bit.ly/x', 'ftp://bit.ly/x', 'x'.repeat(400)]) {
+    eq((await admin.json('PUT', '/api/admin/settings', { json: { shortUrl: bad } })).status, 400, `이상한 주소 ${bad.slice(0, 20)}`);
+  }
+  const cleared = await admin.json('PUT', '/api/admin/settings', { json: { shortUrl: before.data?.shortUrl ?? '' } });
+  eq(cleared.status, 200, '되돌리기');
+});
+
 await test('연수방 만들기 (입장코드 자동)', async () => {
   const r = await admin.json('POST', '/api/admin/rooms', { json: { name: '점검용 연수방 A' } });
   eq(r.status, 201, '상태');
@@ -331,6 +356,22 @@ await test('같은 브라우저의 탭 2개 → 접속자 1명으로 셈', async
 });
 
 let firstItem;
+await test('접속 인원 확인(/api/live): 서버 열쇠가 있어야만, 인원만 알려 줌', async () => {
+  const key = IS_LOCAL ? (readFileSync('.dev.vars', 'utf8').match(/^UPDATE_KEY=(.*)$/m)?.[1]?.trim() ?? '') : '';
+  const none = await outsider.json('GET', '/api/live');
+  if (!key) {
+    eq(none.status, 404, '열쇠가 없는 서버');
+    return;
+  }
+  eq(none.status, 401, '열쇠 없이');
+  eq((await outsider.json('GET', '/api/live', { headers: { 'X-Ssamdrop-Key': `${key.slice(0, -1)}x` } })).status, 401, '틀린 열쇠');
+  eq((await admin.json('GET', '/api/live')).status, 401, '강사 로그인만으로는 안 됨');
+  const r = await outsider.json('GET', '/api/live', { headers: { 'X-Ssamdrop-Key': key } });
+  eq(r.status, 200, '맞는 열쇠');
+  assert(r.data.people >= 1 && r.data.rooms >= 1, `접속 인원: ${JSON.stringify(r.data)}`);
+  eq(Object.keys(r.data).sort().join(','), 'people,rooms', '인원만');
+});
+
 await test('강사가 보낸 글 → 연수생 화면에 즉시 도착', async () => {
   const t0 = performance.now();
   const r = await admin.json('POST', `/api/rooms/${roomA.id}/items`, {
@@ -463,11 +504,29 @@ await test('선언한 크기와 실제 크기가 다르면 거절 (용량 장부
   eq(r.data.error, 'size_mismatch', '오류 종류');
 });
 
-await test('저장 상한(9GB)을 넘는 파일 → 507 "저장 공간이 부족해요"', async () => {
-  const r = await admin.json('POST', `/api/rooms/${roomA.id}/uploads`, {
-    json: { name: 'huge.zip', size: 9 * 1024 ** 3 + 1, type: 'application/zip' },
+await test('저장 상한을 넘는 파일 → 413(파일 하나 한도) / 507 "저장 공간이 부족해요"', async () => {
+  const { cap, used } = (await admin.json('GET', '/api/admin/rooms')).data.usage;
+  const huge = await admin.json('POST', `/api/rooms/${roomA.id}/uploads`, {
+    json: { name: 'huge.zip', size: cap + 1, type: 'application/zip' },
   });
-  eq(r.status, 507, '상태');
+  assert([413, 507].includes(huge.status), `전체 상한보다 큰 파일: 기대 413/507, 실제 ${huge.status}`);
+  // 올리기 예약만 여러 개 잡아 전체 상한을 넘겨 봄 (내용은 보내지 않고 바로 취소)
+  const each = 800 * 1024 ** 2;
+  const started = [];
+  let full = null;
+  for (let i = 0; i <= Math.ceil((cap - used) / each) + 1 && !full; i++) {
+    const r = await admin.json('POST', `/api/rooms/${roomA.id}/uploads`, {
+      json: { name: `big-${i}.mp4`, size: each, type: 'video/mp4' },
+    });
+    if (r.status === 200) started.push(r.data);
+    else full = r;
+  }
+  for (const u of started) {
+    await admin.req('DELETE', `/api/rooms/${roomA.id}/uploads/${u.fileId}?uploadId=${encodeURIComponent(u.uploadId)}`);
+  }
+  eq(full?.status, 507, '상한을 넘는 예약');
+  assert(/저장 공간이 부족해요/.test(full?.data?.message ?? ''), `안내 문구: ${full?.data?.message}`);
+  eq((await admin.json('GET', '/api/admin/rooms')).data.usage.used, used, '취소하면 용량이 돌아옴');
 });
 
 console.log('\n[접근 권한]');
@@ -825,6 +884,8 @@ await test('입장코드 바꾸기 → 옛 코드 거절, 이미 들어온 연�
 });
 
 await test('연수방 삭제 → 연수생에게 알림·연결 종료, 파일·입장 모두 사라짐', async () => {
+  const leftover = await uploadSimple(admin, roomA.id, randomBytes(2048), '남은 파일.bin', 'application/octet-stream');
+  eq((await download(admin, `/f/${roomA.id}/${leftover.id}`)).res.status, 200, '지우기 전 파일');
   const usage = (await admin.json('GET', '/api/admin/rooms')).data.usage.used;
   const r = await admin.json('DELETE', `/api/admin/rooms/${roomA.id}`);
   eq(r.status, 200, '상태');
@@ -835,6 +896,13 @@ await test('연수방 삭제 → 연수생에게 알림·연결 종료, 파일·
   const after = (await admin.json('GET', '/api/admin/rooms')).data.usage.used;
   assert(after < usage, '저장량 줄어듦');
   eq((await new Client(fakeIp()).json('POST', '/api/join', { json: { code: roomA.code, nickname: 'x' } })).status, 404, '옛 코드');
+  // 방의 파일은 장부가 곧바로 차례로 지움 (몇 초 안에)
+  let gone = 0;
+  for (let i = 0; i < 20 && gone !== 404; i++) {
+    await sleep(500);
+    gone = (await download(admin, `/f/${roomA.id}/${leftover.id}`)).res.status;
+  }
+  eq(gone, 404, '저장소에서도 파일이 지워짐');
   eq((await admin.json('DELETE', `/api/admin/rooms/${roomB.id}`)).status, 200, 'B방 정리');
 });
 
