@@ -104,6 +104,9 @@ pub struct Dock {
   pub badge_text: String,
   pub accent: String,
   pub downloads: HashMap<String, PathBuf>,
+  /// (0.2.2) 설정 화면에서 Cloudflare 페이지를 열 때 잠깐 비켜 준 동안, 원래 방식(고정).
+  /// 그동안 settings.mode는 자동 숨김이지만 저장할 때는 원래 방식으로 저장함(to_save).
+  pub aside: Option<Mode>,
 }
 
 pub struct DockState(pub Mutex<Dock>);
@@ -130,7 +133,17 @@ impl Dock {
       badge_text: String::new(),
       accent: "trainee".into(),
       downloads: HashMap::new(),
+      aside: None,
     }
+  }
+
+  /// 파일에 저장할 설정 — 잠깐 비켜 준 동안의 자동 숨김은 저장하지 않음
+  pub fn to_save(&self) -> Settings {
+    let mut s = self.settings.clone();
+    if let Some(m) = self.aside {
+      s.mode = m;
+    }
+    s
   }
 }
 
@@ -337,6 +350,8 @@ pub fn resize_live(app: &AppHandle) {
 /// 사이드바 꺼내기. explicit: 메뉴·손잡이 클릭·다시 실행 → 입력도 사이드바로
 /// 다른 프로그램이 전체 화면이면(윈도우) 마우스로 꺼낼 때도 입력을 가져옴 — 그래야 그 위에 확실히 보임
 pub fn reveal(app: &AppHandle, explicit: bool) {
+  // 비켜 준 동안 오른쪽 끝으로 다시 꺼내면 입력도 사이드바로 — 바로 ⌘V로 열쇠를 붙여 넣게
+  let explicit = explicit || with(app, |d| d.aside.is_some());
   let full = with(app, |d| d.settings.mode == Mode::Autohide)
     .then(|| current_area(app).and_then(|(_, a, _)| front::fullscreen_on(a.mon)))
     .flatten();
@@ -377,6 +392,45 @@ pub fn conceal(app: &AppHandle) {
     if let Some(main) = app.get_webview_window(MAIN) {
       front::give_back(&main, back);
     }
+    apply(app);
+  }
+}
+
+/// (0.2.2) 설정 화면에서 Cloudflare 페이지(가입·열쇠 만들기)를 열 때 사이드바가 비켜 줌.
+/// - 맥 고정: 맥은 화면 자리를 비워 둘 수 없어 브라우저 오른쪽(계정 메뉴 등)을 가림 → 잠깐 자동 숨김으로
+///   바꾸고(저장하지 않음) 숨김. 오른쪽 끝(손잡이)에 마우스를 대면 다시 나옴.
+/// - 자동 숨김: 바로 숨김. 윈도우 고정: 자리를 비워 두므로 그대로.
+pub fn step_aside(app: &AppHandle) {
+  let go = with(app, |d| {
+    if d.settings.mode == Mode::Pinned {
+      if !cfg!(target_os = "macos") {
+        return false;
+      }
+      d.aside = Some(Mode::Pinned);
+      d.settings.mode = Mode::Autohide;
+      d.pin_fixes = 0;
+    }
+    true
+  });
+  if go {
+    hide_now(app);
+  }
+}
+
+/// 비켜 준 사이드바를 원래대로 (열쇠를 넣었을 때, 설정 화면을 떠날 때)
+pub fn step_back(app: &AppHandle) {
+  let back = with(app, |d| {
+    let Some(m) = d.aside.take() else {
+      return false;
+    };
+    d.settings.mode = m;
+    d.shown = true;
+    d.need_leave = false;
+    d.pin_fixes = 0;
+    d.grace_until = Instant::now() + GRACE;
+    true
+  });
+  if back {
     apply(app);
   }
 }
@@ -556,6 +610,7 @@ pub fn push_badge(app: &AppHandle) {
 
 pub fn set_mode(app: &AppHandle, mode: Mode) {
   let s = with(app, |d| {
+    d.aside = None;
     d.settings.mode = mode;
     d.shown = true;
     d.return_to = 0;
@@ -574,7 +629,7 @@ pub fn set_width(app: &AppHandle, width: f64, live: bool) {
     if !live {
       d.pin_fixes = 0;
     }
-    d.settings.clone()
+    d.to_save()
   });
   if live {
     resize_live(app);
@@ -593,7 +648,7 @@ pub fn set_monitor(app: &AppHandle, index: usize) {
     d.shown = true;
     d.pin_fixes = 0;
     d.grace_until = Instant::now() + GRACE;
-    d.settings.clone()
+    d.to_save()
   });
   // 고정 중이면 새 모니터로 자리를 옮김 (등록 하나가 자리 하나)
   settings::save(app, &s);
@@ -611,7 +666,7 @@ pub fn remember(app: &AppHandle, url: &url::Url) {
       return None;
     }
     d.settings.path = path;
-    Some(d.settings.clone())
+    Some(d.to_save())
   });
   if let Some(s) = s {
     settings::save(app, &s);
@@ -625,6 +680,21 @@ mod tests {
   fn area(name: &str, x: i32, y: i32, w: i32, h: i32, primary: bool) -> Area {
     let r = Rect { x, y, w, h };
     Area { mon: r, work: r, scale: 1.0, name: name.into(), primary }
+  }
+
+  #[test]
+  fn stepping_aside_is_not_saved() {
+    let mut s = Settings::default();
+    s.mode = Mode::Pinned;
+    let mut d = Dock::new(s, None);
+    d.aside = Some(Mode::Pinned);
+    d.settings.mode = Mode::Autohide;
+    d.settings.width = 420.0;
+    let saved = d.to_save();
+    assert!(saved.mode == Mode::Pinned, "잠깐 비켜 준 자동 숨김은 저장하지 않음");
+    assert_eq!(saved.width, 420.0, "다른 설정은 그대로 저장");
+    d.aside = None;
+    assert!(d.to_save().mode == Mode::Autohide, "직접 고른 자동 숨김은 저장");
   }
 
   #[test]

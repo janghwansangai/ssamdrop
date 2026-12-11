@@ -23,6 +23,7 @@
     "allow-desk-setup-forget",
     "allow-desk-server-live",
     "allow-desk-setup-link",
+    "allow-desk-setup-link-text",
     "allow-desk-report",
     "allow-desk-uninstall"
   ]

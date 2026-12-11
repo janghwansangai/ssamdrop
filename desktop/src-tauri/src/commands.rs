@@ -143,6 +143,7 @@ pub async fn desk_update_restart(app: AppHandle) -> Result<(), String> {
 /// 프로그램 안 페이지(시작 화면)에서 쌤드롭으로 들어가기 — 아직 주소를 고르지 않았으면 '연결할 쌤드롭 주소' 화면
 #[tauri::command]
 pub fn desk_enter(app: AppHandle) {
+  dock::step_back(&app);
   let (base, path) = dock::with(&app, |d| (d.base.clone(), d.settings.path.clone()));
   let Some(base) = base else {
     crate::show_connect(&app);
@@ -214,7 +215,7 @@ pub fn desk_connect(app: AppHandle, origin: String) -> Result<(), String> {
     }
     d.settings.server = Some(origin.clone());
     d.settings.push_recent(&origin);
-    (d.settings.clone(), d.allowed_once && !same)
+    (d.to_save(), d.allowed_once && !same)
   });
   settings::save(&app, &s);
   if restart {
@@ -237,7 +238,7 @@ pub fn desk_forget(app: AppHandle, origin: String) -> Vec<String> {
     if current.as_deref() != Some(origin.as_str()) {
       d.settings.recent.retain(|r| *r != origin);
     }
-    d.settings.clone()
+    d.to_save()
   });
   settings::save(&app, &s);
   s.recent

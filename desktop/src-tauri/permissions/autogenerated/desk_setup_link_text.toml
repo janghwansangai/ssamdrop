@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-setup-link-text"
+description = "Enables the desk_setup_link_text command without any pre-configured scope."
+commands.allow = ["desk_setup_link_text"]
+
+[[permission]]
+identifier = "deny-desk-setup-link-text"
+description = "Denies the desk_setup_link_text command without any pre-configured scope."
+commands.deny = ["desk_setup_link_text"]

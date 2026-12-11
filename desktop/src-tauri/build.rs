@@ -30,6 +30,7 @@ fn main() {
     "desk_setup_forget",
     "desk_server_live",
     "desk_setup_link",
+    "desk_setup_link_text",
     "desk_report",
     "desk_update_ready",
     "desk_update_restart",

@@ -69,6 +69,7 @@ pub fn local_url(page: &str) -> url::Url {
 
 /// '연결할 쌤드롭 주소' 화면으로
 pub fn show_connect(app: &AppHandle) {
+  dock::step_back(app);
   if let Some(main) = app.get_webview_window(MAIN) {
     let _ = main.navigate(local_url("connect.html"));
   }
@@ -366,6 +367,7 @@ pub fn run() {
       deploy::desk_setup_forget,
       deploy::desk_server_live,
       deploy::desk_setup_link,
+      deploy::desk_setup_link_text,
       commands::desk_report,
       commands::desk_update_ready,
       commands::desk_update_restart,

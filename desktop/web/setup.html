@@ -64,9 +64,10 @@
 
       <!-- ① 가입 -->
       <section id="step1" class="card step" hidden>
-        <h3><span class="num">1</span>Cloudflare 무료 계정 만들기</h3>
+        <h3><span class="num">1</span>Cloudflare 무료 계정 만들기 · 로그인</h3>
         <p class="help">이메일과 비밀번호만 있으면 돼요. 가입한 뒤 받은 메일에서 <b>이메일 인증</b>까지 해 주세요.</p>
-        <p class="help">이미 계정이 있으면 이 단계는 건너뛰어요.</p>
+        <p class="help">이미 계정이 있으면 브라우저에서 <b>로그인</b>만 해 두세요. 2단계 화면은 로그인한 브라우저에서 열려요.</p>
+        <p class="help aside-note" hidden>버튼을 누르면 사이드바가 화면 오른쪽 끝으로 잠깐 숨어요. 다시 보려면 마우스를 화면 <b>오른쪽 끝</b>에 대세요.</p>
         <div class="actions start">
           <button type="button" class="btn" data-link="signup">가입 페이지 열기 ↗</button>
         </div>
@@ -81,10 +82,19 @@
         <ol class="howto">
           <li>열린 화면 맨 아래 <b>Continue to summary</b>를 눌러요.</li>
           <li><b>Create Token</b>을 누르고, 나온 열쇠를 <b>Copy</b>로 복사해요.</li>
-          <li>아래 칸에 붙여 넣어요.</li>
+          <li>사이드바로 돌아와 <b class="paste-key">Ctrl+V</b>로 붙여 넣으면 바로 확인해요.</li>
         </ol>
         <div class="actions start">
           <button type="button" class="btn" data-link="token">열쇠 만드는 화면 열기 ↗</button>
+        </div>
+        <div class="link-help">
+          <p>권한이 채워진 화면 대신 <b>계정 첫 화면</b>이 나오면, 로그인을 마친 뒤 위 버튼을 한 번 더 눌러요.</p>
+          <p>
+            다른 브라우저에 로그인해 있다면
+            <button type="button" class="link small" id="tokenCopy">주소 복사</button>
+            해서 그 브라우저 주소창에 붙여 넣어요.
+            <span class="copied" id="tokenCopied" role="status" hidden>복사했어요</span>
+          </p>
         </div>
         <form id="tokenForm" class="sub-form" autocomplete="off">
           <label class="label" for="token">복사한 열쇠</label>
@@ -205,6 +215,40 @@
           $(id).textContent = msg || '';
           $(id).hidden = !msg;
         }
+        var copiedTimer = null;
+        // 클립보드에 쓰기 (쓰기만 함 — 읽지 않음). 안 되는 WebView에서는 예전 방식으로
+        function copyText(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(function () {
+              return copyOld(text);
+            });
+          }
+          return copyOld(text);
+        }
+        function copyOld(text) {
+          var a = document.createElement('textarea');
+          a.value = text;
+          a.setAttribute('readonly', '');
+          a.style.position = 'fixed';
+          a.style.opacity = '0';
+          document.body.appendChild(a);
+          a.select();
+          var ok = false;
+          try {
+            ok = document.execCommand('copy');
+          } catch (e) {}
+          document.body.removeChild(a);
+          return ok ? Promise.resolve() : Promise.reject('');
+        }
+        // 맥: 붙여 넣기 키 이름, 사이드바가 비켜 준다는 안내
+        if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
+          document.querySelectorAll('.paste-key').forEach(function (b) {
+            b.textContent = '⌘V';
+          });
+          document.querySelectorAll('.aside-note').forEach(function (p) {
+            p.hidden = false;
+          });
+        }
 
         document.querySelectorAll('[data-link]').forEach(function (b) {
           b.addEventListener('click', function () {
@@ -273,6 +317,36 @@
         // ───────── 열쇠 ─────────
         $('tokenForm').addEventListener('submit', function (e) {
           e.preventDefault();
+          submitToken();
+        });
+        // 붙여 넣은 글자가 열쇠 모양이면 [확인]을 누르지 않아도 바로 확인
+        $('token').addEventListener('paste', function () {
+          setTimeout(function () {
+            if (/^[A-Za-z0-9_-]{30,200}$/.test($('token').value.trim())) submitToken();
+          }, 0);
+        });
+        // 브라우저에서 사이드바로 돌아오면 열쇠 칸에 바로 붙여 넣을 수 있게
+        window.addEventListener('focus', function () {
+          if (!$('step2').hidden && !$('tokenForm').hidden && !$('token').value && !$('tokenBtn').disabled) {
+            $('token').focus();
+          }
+        });
+        $('tokenCopy').addEventListener('click', function () {
+          call('desk_setup_link_text', { which: 'token' })
+            .then(copyText)
+            .then(function () {
+              show('tokenCopied', true);
+              clearTimeout(copiedTimer);
+              copiedTimer = setTimeout(function () {
+                show('tokenCopied', false);
+              }, 4000);
+            })
+            .catch(function (e2) {
+              err('tokenError', '주소를 복사하지 못했어요. ' + String(e2));
+            });
+        });
+        function submitToken() {
+          if ($('tokenBtn').disabled) return;
           var v = $('token').value.trim();
           if (!v) {
             err('tokenError', '복사한 열쇠를 붙여 넣어 주세요.');
@@ -295,7 +369,7 @@
               $('tokenBtn').disabled = false;
               $('tokenBtn').textContent = '확인';
             });
-        });
+        }
         $('tokenChange').addEventListener('click', function () {
           show('tokenForm', true);
           show('tokenOk', false);

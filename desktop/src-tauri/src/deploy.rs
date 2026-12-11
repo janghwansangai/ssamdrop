@@ -388,13 +388,16 @@ pub struct Account {
 
 /// 붙여 넣은 열쇠 확인 → 맞으면 암호 보관함에 저장하고 쓸 수 있는 계정 목록을 돌려줌
 #[tauri::command]
-pub async fn desk_setup_token(token: String) -> Result<Vec<Account>, String> {
+pub async fn desk_setup_token(app: AppHandle, token: String) -> Result<Vec<Account>, String> {
   let t = token.trim().to_string();
   if t.len() < 20 || t.len() > 200 || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
     return Err("열쇠 모양이 올바르지 않아요. Cloudflare에서 보여 준 열쇠를 그대로 복사해 붙여 넣어 주세요.".into());
   }
   let accounts = accounts_for(t.clone()).await?;
   secret_set(TOKEN_USER, &t)?;
+  // 브라우저에서 할 일은 끝 — 비켜 준 사이드바를 원래대로
+  let a = app.clone();
+  let _ = app.run_on_main_thread(move || crate::dock::step_back(&a));
   Ok(accounts)
 }
 
@@ -502,8 +505,22 @@ pub fn forget_all(origins: &[String]) {
 #[tauri::command]
 pub fn desk_setup_link(app: AppHandle, which: String, account: Option<String>) -> Result<(), String> {
   use tauri_plugin_opener::OpenerExt;
+  let url = setup_url(&which, account)?;
+  app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())?;
+  // 맥에서 사이드바가 브라우저 오른쪽을 가리지 않게 잠깐 비켜 줌 (오른쪽 끝에 마우스를 대면 다시 나옴)
+  crate::dock::step_aside(&app);
+  Ok(())
+}
+
+/// 같은 주소를 글자로 — [주소 복사] (기본 브라우저가 아닌 브라우저에 로그인해 있을 때)
+#[tauri::command]
+pub fn desk_setup_link_text(which: String) -> Result<String, String> {
+  setup_url(&which, None)
+}
+
+fn setup_url(which: &str, account: Option<String>) -> Result<String, String> {
   let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-  let url = match which.as_str() {
+  Ok(match which {
     "signup" => "https://dash.cloudflare.com/sign-up".to_string(),
     // 'Workers 스크립트 편집 + 계정 설정 읽기' 권한이 미리 채워진 열쇠 만들기 화면 (Cloudflare 공식 템플릿 주소)
     "token" => format!(
@@ -517,8 +534,7 @@ pub fn desk_setup_link(app: AppHandle, which: String, account: Option<String>) -
       None => "https://dash.cloudflare.com/".to_string(),
     },
     _ => return Err("열 수 없는 주소예요.".into()),
-  };
-  app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+  })
 }
 
 #[tauri::command]
@@ -722,7 +738,7 @@ async fn deploy(
   let mine = MyServer { account_id: account.to_string(), origin: origin.clone() };
   let s = dock::with(app, |d| {
     d.settings.mine = Some(mine);
-    d.settings.clone()
+    d.to_save()
   });
   settings::save(app, &s);
 
