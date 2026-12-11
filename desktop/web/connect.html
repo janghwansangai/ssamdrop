@@ -75,6 +75,22 @@
       </section>
 
       <button type="button" class="link back" id="back" hidden>← 지금 연결된 쌤드롭으로 돌아가기</button>
+
+      <!-- 연수가 끝난 PC: 프로그램과 이 PC의 흔적 지우기 (uninstall.rs) -->
+      <div class="divider"></div>
+      <button type="button" class="link danger" id="uninstall">이 PC에서 사이드바 지우기 (설치 제거)</button>
+      <section id="uninstallAsk" class="card uninstall-ask" hidden>
+        <p class="ask">이 PC에서 사이드바를 지울까요?</p>
+        <p class="help">
+          프로그램 · 연결 주소와 설정 · 로그인 상태 · 이 PC에 저장한 Cloudflare 열쇠를 지우고 바로 꺼져요. 내 연수 서버와 자료는 그대로
+          남아요.
+        </p>
+        <p class="error" id="uninstallError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn" id="uninstallCancel">취소</button>
+          <button type="button" class="btn danger" id="uninstallGo">지우고 끝내기</button>
+        </div>
+      </section>
     </main>
 
     <script>
@@ -210,6 +226,30 @@
 
         $('back').addEventListener('click', function () {
           call('desk_enter');
+        });
+
+        // 이 PC에서 지우기: 되면 프로그램이 끝나서 돌아오지 않음 — 돌아오면 못 지운 까닭을 보여 줌
+        var unAsk = $('uninstallAsk');
+        var unGo = $('uninstallGo');
+        var unError = $('uninstallError');
+        $('uninstall').addEventListener('click', function () {
+          unAsk.hidden = false;
+          unError.hidden = true;
+          unAsk.scrollIntoView({ block: 'nearest' });
+          $('uninstallCancel').focus();
+        });
+        $('uninstallCancel').addEventListener('click', function () {
+          unAsk.hidden = true;
+        });
+        unGo.addEventListener('click', function () {
+          unGo.disabled = true;
+          unGo.textContent = '지우는 중…';
+          call('desk_uninstall').catch(function (e) {
+            unGo.disabled = false;
+            unGo.textContent = '지우고 끝내기';
+            unError.textContent = String(e);
+            unError.hidden = false;
+          });
         });
 
         call('desk_connect_info')

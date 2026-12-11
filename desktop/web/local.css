@@ -433,6 +433,15 @@ select.input {
   font-size: 12.5px;
 }
 
+.link.danger {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.uninstall-ask {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
 .link:disabled {
   opacity: 0.5;
   cursor: default;

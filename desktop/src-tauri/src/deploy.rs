@@ -490,6 +490,14 @@ pub fn desk_setup_forget() {
   secret_delete(TOKEN_USER);
 }
 
+/// 설치 제거: 이 PC의 암호 보관함에 둔 쌤드롭 열쇠를 모두 지움 (Cloudflare 열쇠 + 서버마다 둔 새 버전 열쇠)
+pub fn forget_all(origins: &[String]) {
+  secret_delete(TOKEN_USER);
+  for o in origins {
+    secret_delete(&update_key_user(o));
+  }
+}
+
 /// 안내에 필요한 Cloudflare 페이지를 기본 브라우저로 (정해 둔 주소만)
 #[tauri::command]
 pub fn desk_setup_link(app: AppHandle, which: String, account: Option<String>) -> Result<(), String> {

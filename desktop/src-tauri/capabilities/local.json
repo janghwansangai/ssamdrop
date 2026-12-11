@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "local",
   "description": "프로그램 안 페이지(시작 화면·손잡이·연결할 쌤드롭 주소·내 연수 서버 만들기)",
-  "windows": ["main", "handle"],
+  "windows": [
+    "main",
+    "handle"
+  ],
   "permissions": [
     "allow-desk-state",
     "allow-desk-show",
@@ -20,6 +23,7 @@
     "allow-desk-setup-forget",
     "allow-desk-server-live",
     "allow-desk-setup-link",
-    "allow-desk-report"
+    "allow-desk-report",
+    "allow-desk-uninstall"
   ]
 }

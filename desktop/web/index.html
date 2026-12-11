@@ -134,10 +134,15 @@
           spin.hidden = true;
           retry.hidden = false;
           change.hidden = false;
-          msg.innerHTML =
-            '<b>쌤드롭에 연결할 수 없어요.</b><br>와이파이·랜선을 확인해 주세요.<br>연결되면 저절로 열려요.<br><small>' +
-            base.replace(/^https?:\/\//, '') +
-            '</small>';
+          // 주소는 글자로만 넣음 (HTML로 해석하지 않게)
+          var b = document.createElement('b');
+          b.textContent = '쌤드롭에 연결할 수 없어요.';
+          var small = document.createElement('small');
+          small.textContent = base.replace(/^https?:\/\//, '');
+          msg.textContent = '';
+          [b, 'br', '와이파이·랜선을 확인해 주세요.', 'br', '연결되면 저절로 열려요.', 'br', small].forEach(function (x) {
+            msg.appendChild(typeof x !== 'string' ? x : x === 'br' ? document.createElement('br') : document.createTextNode(x));
+          });
           clearTimeout(timer);
           timer = setTimeout(check, 5000);
         }

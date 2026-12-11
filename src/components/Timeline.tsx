@@ -20,11 +20,30 @@ function scrollToBottom(win: Window, smooth: boolean): void {
 export function jumpTo(id: string, doc: Document = document): void {
   const el = doc.getElementById(`item-${id}`);
   if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  scrollIntoClearView(el, doc);
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
   window.setTimeout(() => el.classList.remove('flash'), 1800);
+}
+
+/** 위쪽 고정 줄(안내판·고정 칩이 들어 있어 작은 창에서는 꽤 큼)과 아래 입력칸 사이의 '보이는 칸' 가운데로 옮김.
+ *  scrollIntoView(center)는 고정 줄 높이를 몰라서, 자료창처럼 낮은 창에서는 자료가 고정 줄 뒤에 가려졌음 */
+function scrollIntoClearView(el: HTMLElement, doc: Document): void {
+  const win = doc.defaultView ?? window;
+  for (let p = el.parentElement; p && p !== doc.body; p = p.parentElement) {
+    const oy = win.getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+  }
+  const top = doc.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+  const bottom = doc.querySelector('.dock')?.getBoundingClientRect().top ?? win.innerHeight;
+  const r = el.getBoundingClientRect();
+  const room = bottom - top;
+  const at = r.height + 24 < room ? top + (room - r.height) / 2 : top + 12;
+  win.scrollBy({ top: r.top - at, behavior: 'smooth' });
 }
 
 interface TimelineProps {

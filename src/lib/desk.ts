@@ -72,6 +72,22 @@ export function deskCanSwitch(): boolean {
   return (v[0] ?? 0) > 0 || (v[1] ?? 0) >= 2;
 }
 
+/** 0.2.2부터: 이 PC에서 지우기 (설치 제거) */
+export function deskCanUninstall(): boolean {
+  return isDesk() && atLeast(deskVersion(), '0.2.2');
+}
+
+function atLeast(v: string, min: string): boolean {
+  const a = v.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
+
 async function call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   const t = window.__TAURI_INTERNALS__;
   if (!t) return null;
@@ -110,6 +126,17 @@ export const desk = {
   updateReady: () => call<string | null>('desk_update_ready'),
   /** 받아 둔 새 버전을 설치하고 다시 켜기 */
   updateRestart: () => call('desk_update_restart'),
+  /** 0.2.2부터: 이 PC에서 지우기 — 시작하면 프로그램이 끝남(null). 못 지우면 그 까닭 */
+  uninstall: async (): Promise<string | null> => {
+    const t = window.__TAURI_INTERNALS__;
+    if (!t) return '사이드바 프로그램에서만 할 수 있어요.';
+    try {
+      await t.invoke('desk_uninstall');
+      return null;
+    } catch (e) {
+      return typeof e === 'string' && e ? e : '지우지 못했어요. 다시 해 주세요.';
+    }
+  },
 };
 
 /** 프로그램이 알려 주는 지금 상태 (사이드바 프로그램이 아니면 null) */

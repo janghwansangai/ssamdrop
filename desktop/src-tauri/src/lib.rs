@@ -10,6 +10,7 @@ mod front;
 mod server;
 mod settings;
 mod tray;
+mod uninstall;
 mod update;
 
 use dock::{Dock, DockState, HANDLE, MAIN};
@@ -40,6 +41,7 @@ const COMMANDS: &[&str] = &[
   "allow-desk-update-ready",
   "allow-desk-update-restart",
   "allow-desk-quit",
+  "allow-desk-uninstall",
 ];
 
 /// 켤 때 연결할 주소: 설정에 저장한 주소. 아직 없으면 개발용 SSAMDROP_URL(npm run dev → http://localhost:5173)
@@ -367,6 +369,7 @@ pub fn run() {
       commands::desk_report,
       commands::desk_update_ready,
       commands::desk_update_restart,
+      uninstall::desk_uninstall,
     ])
     .setup(|app| {
       setup(app.handle())?;

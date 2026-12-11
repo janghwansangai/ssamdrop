@@ -5986,6 +5986,79 @@ a.mine-label:hover {
   font-size: 11px;
 }
 
+/* ⋯ → 이 PC에서 지우기 */
+.uninstall-body {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px 20px;
+}
+
+.uninstall-lead,
+.uninstall-note {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.uninstall-lists {
+  display: grid;
+  gap: 8px;
+}
+
+.uninstall-lists section {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.uninstall-lists section.is-gone {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+}
+
+.uninstall-lists h3 {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.uninstall-lists .is-gone h3,
+.uninstall-lists .is-gone svg {
+  color: var(--danger);
+}
+
+.uninstall-lists .is-kept h3,
+.uninstall-lists .is-kept svg {
+  color: var(--ok);
+}
+
+.uninstall-lists ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+
+.uninstall-lists li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.uninstall-lists li svg {
+  flex: none;
+}
+
+.uninstall-error {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 650;
+}
+
 /* 왼쪽 가장자리: 끌어서 폭 바꾸기 */
 .desk-grip {
   position: fixed;

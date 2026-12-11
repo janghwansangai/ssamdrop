@@ -11,16 +11,18 @@ import {
   Power,
   RefreshCw,
   Sparkles,
+  Trash2,
   Users,
   GraduationCap,
 } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
-import { type DeskMode, desk, deskCanSwitch, deskOS, deskVersion, useDeskState } from '../lib/desk';
+import { type DeskMode, desk, deskCanSwitch, deskCanUninstall, deskOS, deskVersion, useDeskState } from '../lib/desk';
 import { fetchLatest, isNewer } from '../lib/desktopApp';
 import { openReport } from '../lib/report';
 import { cls, hostOf } from '../lib/format';
 import { loadFlag, saveFlag } from '../lib/storage';
 import { TEXT_SCALES } from '../trainee/usePip';
+import DeskUninstall from './DeskUninstall';
 import { useToast } from './Toaster';
 import { Logo, usePopover } from './ui';
 
@@ -51,6 +53,7 @@ export function DeskBar() {
   const menu = usePopover();
   const admin = document.documentElement.dataset.app === 'admin';
   const [text, setText] = useState(loadDeskText);
+  const [uninstall, setUninstall] = useState(false);
   const [update, setUpdate] = useState<string | null>(null);
   const [ready, setReady] = useState<string | null>(null);
 
@@ -321,12 +324,26 @@ export function DeskBar() {
                 <Power size={15} />
                 사이드바 끝내기
               </button>
+              {deskCanUninstall() && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-danger"
+                  onClick={() => {
+                    menu.setOpen(false);
+                    setUninstall(true);
+                  }}
+                >
+                  <Trash2 size={15} />이 PC에서 지우기 (설치 제거)
+                </button>
+              )}
               <span className="desk-version">쌤드롭 사이드바 {deskVersion()}</span>
             </span>
           )}
         </span>
       </div>
       <ResizeGrip width={width} />
+      {uninstall && <DeskUninstall onClose={() => setUninstall(false)} />}
     </>
   );
 }

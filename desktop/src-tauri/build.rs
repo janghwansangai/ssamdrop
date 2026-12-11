@@ -33,6 +33,7 @@ fn main() {
     "desk_report",
     "desk_update_ready",
     "desk_update_restart",
+    "desk_uninstall",
   ])))
   .expect("build script");
 }
