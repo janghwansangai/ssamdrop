@@ -40,13 +40,24 @@
 
       <!-- 바꾸기 전 확인 -->
       <section id="updateAsk" class="card confirm" hidden aria-live="polite">
-        <p class="ask">내 서버를 쌤드롭 <span id="updateTo"></span>(으)로 바꿀까요?</p>
+        <p class="ask"><span id="updateName" class="ask-target"></span> 서버를 쌤드롭 <span id="updateTo"></span>(으)로 바꿀까요?</p>
+        <p class="warn" id="manualWarn" hidden>
+          사이드바로 만들지 않고 <b>직접 올린 서버</b>예요. 연수방·자료·관리자 암호·R2 연결은 그대로 두지만, 직접 바꿔 둔 다른 설정은
+          이 프로그램의 설정으로 바뀌어요.
+        </p>
         <p class="warn" id="liveWarn" hidden></p>
         <ul class="facts">
           <li>연수방·자료·관리자 암호는 그대로예요.</li>
           <li>바꾸는 1~2분 동안 접속한 사람의 연결이 잠깐 끊겼다가 저절로 다시 이어져요.</li>
           <li><b>연수를 하는 중에는 바꾸지 마세요.</b></li>
         </ul>
+        <details class="pw-change" id="pwChange">
+          <summary>관리자 암호도 바꾸기</summary>
+          <input id="pwU" class="input" type="password" autocomplete="new-password" placeholder="새 관리자 암호 (8자 이상)" />
+          <input id="pwU2" class="input" type="password" autocomplete="new-password" placeholder="한 번 더" />
+          <p class="help">비워 두면 지금 쓰는 암호 그대로예요.</p>
+        </details>
+        <p class="error" id="updateError" role="alert" hidden></p>
         <div class="actions">
           <button type="button" class="btn" id="updateCancel">취소</button>
           <button type="button" class="btn primary" id="updateGo">새 버전으로 바꾸기</button>
@@ -79,6 +90,7 @@
         <p class="help">
           이 프로그램이 선생님 계정에 쌤드롭을 올릴 수 있게 하는 열쇠예요. 버튼을 누르면 필요한 권한이 미리 채워진 화면이 열려요.
         </p>
+        <div id="tokenHow" class="token-how">
         <ol class="howto">
           <li>열린 화면 맨 아래 <b>Continue to summary</b>를 눌러요.</li>
           <li><b>Create Token</b>을 누르고, 나온 열쇠를 <b>Copy</b>로 복사해요.</li>
@@ -95,6 +107,7 @@
             해서 그 브라우저 주소창에 붙여 넣어요.
             <span class="copied" id="tokenCopied" role="status" hidden>복사했어요</span>
           </p>
+        </div>
         </div>
         <form id="tokenForm" class="sub-form" autocomplete="off">
           <label class="label" for="token">복사한 열쇠</label>
@@ -118,25 +131,40 @@
         </div>
       </section>
 
-      <!-- ③ 주소·암호 -->
+      <!-- ③ 서버 고르기 · 새로 만들기 -->
       <section id="step3" class="card step" hidden>
-        <h3><span class="num">3</span>주소와 관리자 암호 정하기</h3>
-        <p class="warn" id="existsNote" hidden></p>
-        <div id="subRow" hidden>
-          <label class="label" for="sub">주소 이름</label>
-          <input id="sub" class="input" spellcheck="false" autocapitalize="off" maxlength="63" placeholder="예) kimteacher" />
-          <p class="help">영어 소문자·숫자·-로 정해요. 계정마다 한 번만 정할 수 있어요.</p>
-        </div>
-        <p class="target small" id="addrPreview"></p>
-        <div id="pwRow">
-          <label class="label" for="pw" id="pwLabel">관리자 암호 (8자 이상)</label>
-          <input id="pw" class="input" type="password" autocomplete="new-password" />
-          <input id="pw2" class="input" type="password" autocomplete="new-password" placeholder="한 번 더" />
-          <p class="help" id="pwHelp">쌤드롭 강사 화면에 들어갈 때 쓰는 암호예요. 어디에도 저장하지 않으니 꼭 기억해 두세요.</p>
-        </div>
-        <p class="error" id="deployError" role="alert" hidden></p>
-        <div class="actions">
-          <button type="button" class="btn primary" id="deployBtn">내 연수 서버 만들기</button>
+        <h3><span class="num">3</span>작업할 서버 고르기</h3>
+        <p class="help" id="listLoading">이 계정의 쌤드롭 서버를 찾는 중…</p>
+        <p class="help" id="listHelp" hidden></p>
+        <div id="serverList" class="server-list"></div>
+        <p class="help" id="listSkipped" hidden></p>
+        <p class="error" id="listError" role="alert" hidden></p>
+        <button type="button" class="btn add" id="createOpen" hidden>+ 새 서버 만들기</button>
+
+        <div id="createBox" class="create-box" hidden>
+          <h4 id="createTitle">새 서버 만들기</h4>
+          <div id="subRow" hidden>
+            <label class="label" for="sub">주소 이름</label>
+            <input id="sub" class="input" spellcheck="false" autocapitalize="off" maxlength="63" placeholder="예) kimteacher" />
+            <p class="help">영어 소문자·숫자·-로 정해요. 계정마다 한 번만 정할 수 있어요.</p>
+          </div>
+          <div id="nameRow">
+            <label class="label" for="name">서버 이름</label>
+            <input id="name" class="input" spellcheck="false" autocapitalize="off" maxlength="63" />
+            <p class="help">주소 맨 앞에 붙어요. 영어 소문자·숫자·-로 정해요.</p>
+          </div>
+          <p class="target small" id="addrPreview"></p>
+          <div id="pwRow">
+            <label class="label" for="pw">관리자 암호 (8자 이상)</label>
+            <input id="pw" class="input" type="password" autocomplete="new-password" />
+            <input id="pw2" class="input" type="password" autocomplete="new-password" placeholder="한 번 더" />
+            <p class="help">쌤드롭 강사 화면에 들어갈 때 쓰는 암호예요. 어디에도 저장하지 않으니 꼭 기억해 두세요.</p>
+          </div>
+          <p class="error" id="deployError" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" class="btn" id="createCancel" hidden>취소</button>
+            <button type="button" class="btn primary" id="deployBtn">내 연수 서버 만들기</button>
+          </div>
         </div>
       </section>
 
@@ -154,6 +182,7 @@
         <p class="help" id="waitHelp">창을 닫지 말고 기다려 주세요. 1~3분쯤 걸려요.</p>
         <p class="error" id="progressError" role="alert" hidden></p>
         <div class="actions" id="retryRow" hidden>
+          <button type="button" class="btn list-back" id="failList" hidden>서버 목록으로</button>
           <button type="button" class="btn" id="retry">다시 시도</button>
         </div>
       </section>
@@ -173,6 +202,7 @@
         </p>
         <p class="error" id="doneError" role="alert" hidden></p>
         <div class="actions">
+          <button type="button" class="btn list-back" id="doneList" hidden>서버 목록</button>
           <button type="button" class="btn" id="copyAddr">주소 복사</button>
           <button type="button" class="btn primary" id="doneConnect">이 서버에 연결</button>
         </div>
@@ -267,20 +297,26 @@
         });
 
         // ───────── 화면 고르기 ─────────
+        // 열쇠가 있으면 ③ 계정의 서버 목록 · 열쇠가 없고 이 PC에서 만든 서버가 있으면 그 서버(mineBox)
         function render() {
           var mine = info.mine;
-          $('title').textContent = mine ? '내 연수 서버' : '내 연수 서버 만들기';
-          $('subtitle').textContent = mine
-            ? '이 PC에서 만든 쌤드롭 서버예요.'
-            : '내 Cloudflare 무료 계정에 나만의 쌤드롭을 만들어요.';
-          show('mineBox', !!mine && mode !== 'update');
-          show('intro', !mine);
-          show('step1', !mine);
-          show('step2', !mine || mode === 'update');
-          show('forget', info.has_token);
-          show('tokenForm', !info.has_token);
-          show('tokenOk', info.has_token);
-          if (mine) {
+          var tok = info.has_token;
+          $('title').textContent = tok || mine ? '내 연수 서버' : '내 연수 서버 만들기';
+          $('subtitle').textContent = tok
+            ? 'Cloudflare 계정의 쌤드롭 서버를 고르거나 새로 만들어요.'
+            : mine
+              ? '이 PC에서 만든 쌤드롭 서버예요.'
+              : '내 Cloudflare 무료 계정에 나만의 쌤드롭을 만들어요.';
+          show('mineBox', !!mine && !tok && mode !== 'needkey');
+          show('intro', !mine && !tok);
+          show('step1', !mine && !tok);
+          show('step2', tok || !mine || mode === 'needkey');
+          show('tokenHow', !tok);
+          show('forget', tok);
+          show('tokenForm', !tok);
+          show('tokenOk', tok);
+          if (!tok) show('step3', false);
+          if (mine && !tok) {
             $('mineAddr').textContent = label(mine.origin);
             $('mineMeta').textContent = '확인 중…';
             call('desk_check_server', { url: mine.origin })
@@ -300,8 +336,7 @@
               });
           }
           if (!info.bundled) {
-            err('deployError', '이 프로그램에 서버 꾸러미가 들어 있지 않아요. 새 버전 프로그램을 받아 주세요.');
-            $('deployBtn').disabled = true;
+            err('listError', '이 프로그램에 서버 꾸러미가 들어 있지 않아요. 새 버전 프로그램을 받아 주세요.');
           }
         }
 
@@ -309,8 +344,7 @@
           return call('desk_setup_info').then(function (i) {
             info = i;
             render();
-            if (i.has_token && (!i.mine || mode === 'update')) return loadAccounts();
-            show('step3', false);
+            if (i.has_token) return loadAccounts();
           });
         }
 
@@ -371,6 +405,7 @@
             });
         }
         $('tokenChange').addEventListener('click', function () {
+          show('tokenHow', true);
           show('tokenForm', true);
           show('tokenOk', false);
           $('token').focus();
@@ -382,6 +417,7 @@
             .then(setAccounts)
             .catch(function (e) {
               err('tokenError', String(e));
+              show('tokenHow', true);
               show('tokenForm', true);
               show('tokenOk', false);
             });
@@ -403,51 +439,146 @@
         }
         $('account').addEventListener('change', pickAccount);
 
+        // ───────── ③ 계정의 서버 목록 ─────────
         function pickAccount() {
           var id = $('account').value;
           if (!id) return;
           state = null;
-          err('deployError', '');
-          show('step3', mode === 'create');
-          $('addrPreview').textContent = '계정 확인 중…';
-          $('deployBtn').disabled = true;
+          show('step3', true);
+          show('listLoading', true);
+          show('listHelp', false);
+          show('listSkipped', false);
+          show('createOpen', false);
+          show('createBox', false);
+          err('listError', '');
+          $('serverList').textContent = '';
           call('desk_setup_account', { account: id })
             .then(function (s) {
               state = s;
-              if (mode === 'update') {
-                showUpdateAsk();
-                return;
-              }
-              show('subRow', !s.subdomain);
-              show('existsNote', s.exists);
-              if (s.exists) {
-                $('existsNote').textContent =
-                  '이 계정에는 이미 쌤드롭' + (s.version ? ' ' + s.version : '') + '이 있어요. 새 버전으로 바꿔요 (연수방·자료는 그대로).';
-                $('pwLabel').textContent = '관리자 암호 바꾸기 (바꾸지 않으려면 비워 두세요)';
-                $('pwHelp').textContent = '비워 두면 지금 쓰는 암호 그대로예요.';
-                $('deployBtn').textContent = '새 버전으로 바꾸기';
-              } else {
-                $('pwLabel').textContent = '관리자 암호 (8자 이상)';
-                $('deployBtn').textContent = '내 연수 서버 만들기';
-              }
-              preview();
-              $('deployBtn').disabled = !info.bundled;
+              show('listLoading', false);
+              renderList();
             })
             .catch(function (e) {
-              $('addrPreview').textContent = '';
-              err('deployError', String(e));
+              show('listLoading', false);
+              err('listError', String(e));
             });
         }
+
+        function verCmp(a, b) {
+          var x = String(a || '').split('.');
+          var y = String(b || '').split('.');
+          for (var i = 0; i < Math.max(x.length, y.length); i++) {
+            var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+            if (d) return d > 0 ? 1 : -1;
+          }
+          return 0;
+        }
+        function when(iso) {
+          var d = new Date(iso);
+          if (isNaN(d.getTime())) return '';
+          var now = new Date();
+          if (d.toDateString() === now.toDateString()) return '오늘';
+          return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '년 ' : '') + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+        }
+        function el(tag, cls, text) {
+          var e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text != null) e.textContent = text;
+          return e;
+        }
+
+        function renderList() {
+          var list = state.servers || [];
+          var box = $('serverList');
+          box.textContent = '';
+          $('listHelp').textContent = list.length
+            ? '이 계정의 쌤드롭 서버 ' + list.length + '개예요. 연결하거나 새 버전으로 바꿀 서버를 골라요.'
+            : '이 계정에는 아직 쌤드롭 서버가 없어요. 아래에서 만들어요.';
+          show('listHelp', true);
+          list.forEach(function (s) {
+            box.appendChild(serverCard(s));
+          });
+          $('listSkipped').textContent = 'Worker ' + state.skipped + '개는 살펴보지 못했어요.';
+          show('listSkipped', state.skipped > 0);
+          // 새로 만들기: 서버가 없으면 바로 펼침
+          $('name').value = state.suggest || 'ssamdrop';
+          show('subRow', !state.subdomain);
+          show('createOpen', list.length > 0);
+          show('createBox', list.length === 0);
+          show('createCancel', list.length > 0);
+          $('createTitle').textContent = list.length ? '새 서버 만들기' : '내 연수 서버 만들기';
+          $('deployBtn').textContent = list.length ? '새 서버 만들기' : '내 연수 서버 만들기';
+          $('deployBtn').disabled = !info.bundled;
+          err('deployError', '');
+          preview();
+        }
+
+        function serverCard(s) {
+          var card = el('div', 'server' + (s.current ? ' current' : ''));
+          card.appendChild(el('p', 'server-addr', s.origin ? label(s.origin) : s.name + ' (주소 이름 없음)'));
+          var bits = [];
+          if (!s.version) bits.push('버전 확인 안 됨');
+          else bits.push(verCmp(s.version, info.bundled) === 0 ? s.version + ' 최신' : s.version);
+          if (s.current) bits.push('지금 연결함');
+          bits.push(s.managed ? (s.this_pc ? '이 PC에서 관리' : '사이드바로 만든 서버') : '직접 올린 서버');
+          if (s.r2) bits.push('R2 저장소');
+          if (s.modified && when(s.modified)) bits.push(when(s.modified) + ' 바꿈');
+          card.appendChild(el('p', 'server-meta', bits.join(' · ')));
+          if (s.version && info.bundled && verCmp(s.version, info.bundled) > 0) {
+            card.appendChild(el('p', 'server-note', '이 프로그램보다 새 버전이에요. 사이드바를 먼저 새 버전으로 바꿔 주세요.'));
+          }
+          var row = el('div', 'actions start');
+          var errEl = el('p', 'error');
+          errEl.hidden = true;
+          errEl.setAttribute('role', 'alert');
+          if (s.origin) {
+            var c = el('button', 'btn', s.current ? '연결돼 있어요' : '연결하기');
+            c.type = 'button';
+            c.disabled = !!s.current;
+            c.addEventListener('click', function () {
+              connect(c, errEl, s.origin);
+            });
+            row.appendChild(c);
+          }
+          if (info.bundled && (!s.version || verCmp(info.bundled, s.version) > 0)) {
+            var u = el('button', s.version ? 'btn primary' : 'btn', '새 버전으로 바꾸기');
+            u.type = 'button';
+            u.addEventListener('click', function () {
+              askUpdate(s);
+            });
+            row.appendChild(u);
+          }
+          if (row.childNodes.length) card.appendChild(row);
+          card.appendChild(errEl);
+          return card;
+        }
+
+        // ───────── 새 서버 만들기 ─────────
+        var SUB_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+        $('createOpen').addEventListener('click', function () {
+          show('createOpen', false);
+          show('createBox', true);
+          $('name').focus();
+        });
+        $('createCancel').addEventListener('click', function () {
+          show('createBox', false);
+          show('createOpen', true);
+          err('deployError', '');
+        });
 
         function preview() {
           if (!state) return;
           var sub = state.subdomain || $('sub').value.trim().toLowerCase();
-          $('addrPreview').textContent = sub ? '내 주소: ssamdrop.' + sub + '.workers.dev' : '주소 이름을 정해 주세요.';
+          var name = $('name').value.trim().toLowerCase();
+          $('addrPreview').textContent = !name
+            ? '서버 이름을 정해 주세요.'
+            : sub
+              ? '주소: ' + name + '.' + sub + '.workers.dev'
+              : '주소 이름을 정해 주세요.';
         }
         $('sub').addEventListener('input', preview);
-
-        // ───────── 만들기 ─────────
-        var SUB_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+        $('name').addEventListener('input', preview);
 
         $('deployBtn').addEventListener('click', function () {
           if (!state) return;
@@ -461,66 +592,111 @@
               return;
             }
           }
-          var pw = $('pw').value;
-          if (pw || !state.exists) {
-            if (pw.length < 8) {
-              err('deployError', '관리자 암호는 8자 이상으로 정해 주세요.');
-              $('pw').focus();
-              return;
-            }
-            if (pw !== $('pw2').value) {
-              err('deployError', '두 번 넣은 암호가 달라요.');
-              $('pw2').focus();
-              return;
-            }
+          var name = $('name').value.trim().toLowerCase();
+          if (!SUB_RE.test(name)) {
+            err('deployError', '서버 이름은 영어 소문자·숫자·-(처음과 끝 제외)로 정해 주세요.');
+            $('name').focus();
+            return;
           }
-          start({ account: $('account').value, subdomain: sub, password: pw || null });
+          if ((state.names || []).indexOf(name) >= 0) {
+            err('deployError', "이 계정에 '" + name + "' 이름이 이미 있어요. 다른 이름으로 정해 주세요.");
+            $('name').focus();
+            return;
+          }
+          var pw = $('pw').value;
+          if (pw.length < 8) {
+            err('deployError', '관리자 암호는 8자 이상으로 정해 주세요.');
+            $('pw').focus();
+            return;
+          }
+          if (pw !== $('pw2').value) {
+            err('deployError', '두 번 넣은 암호가 달라요.');
+            $('pw2').focus();
+            return;
+          }
+          mode = 'create';
+          start({ account: $('account').value, subdomain: sub, password: pw, name: name, create: true });
         });
 
         // ───────── 새 버전으로 바꾸기 ─────────
+        var target = null; // 바꿀 서버 (목록의 한 칸)
+
+        // 열쇠가 없을 때 이 PC의 서버를 바꾸려면: 열쇠부터 → 넣으면 목록이 나옴
         $('mineUpdate').addEventListener('click', function () {
-          mode = 'update';
-          show('mineBox', false);
-          if (!info.has_token) {
-            render();
-            $('subtitle').textContent = '새 버전으로 바꾸려면 Cloudflare 열쇠가 필요해요.';
-            $('token').focus();
-            return;
-          }
+          mode = 'needkey';
           render();
-          loadAccounts();
+          $('subtitle').textContent = '새 버전으로 바꾸려면 Cloudflare 열쇠가 필요해요. 열쇠를 넣으면 계정의 서버 목록이 나와요.';
+          $('token').focus();
         });
 
-        function showUpdateAsk() {
-          if (!state || !state.exists) {
-            err('tokenError', '이 열쇠의 계정에서 내 연수 서버를 찾지 못했어요. 서버를 만든 계정의 열쇠인지 확인해 주세요.');
-            return;
-          }
+        function askUpdate(s) {
+          target = s;
           show('step2', false);
+          show('step3', false);
+          $('updateName').textContent = s.origin ? label(s.origin) : s.name;
           $('updateTo').textContent = info.bundled;
-          show('updateAsk', true);
+          show('manualWarn', !s.managed);
           show('liveWarn', false);
-          call('desk_server_live')
+          err('updateError', '');
+          $('updateGo').textContent = '새 버전으로 바꾸기';
+          $('updateGo').classList.remove('danger');
+          $('pwChange').open = false;
+          $('pwU').value = '';
+          $('pwU2').value = '';
+          show('updateAsk', true);
+          window.scrollTo(0, 0);
+          if (!s.origin) return;
+          call('desk_server_live', { origin: s.origin })
             .then(function (live) {
-              if (live && live.people > 0) {
-                $('liveWarn').textContent =
-                  '지금 ' + live.people + '명이 접속해 있어요 (연수방 ' + live.rooms + '개). 연수가 끝난 뒤에 바꾸는 게 좋아요.';
-                show('liveWarn', true);
-                $('updateGo').textContent = '그래도 지금 바꾸기';
-                $('updateGo').classList.add('danger');
-              }
+              if (target !== s || !live || live.people <= 0) return;
+              $('liveWarn').textContent =
+                '지금 ' + live.people + '명이 접속해 있어요 (연수방 ' + live.rooms + '개). 연수가 끝난 뒤에 바꾸는 게 좋아요.';
+              show('liveWarn', true);
+              $('updateGo').textContent = '그래도 지금 바꾸기';
+              $('updateGo').classList.add('danger');
             })
             .catch(function () {});
         }
         $('updateCancel').addEventListener('click', function () {
-          mode = 'create';
+          target = null;
           show('updateAsk', false);
-          load();
+          show('step2', true);
+          show('step3', true);
         });
         $('updateGo').addEventListener('click', function () {
+          if (!target) return;
+          var pw = $('pwU').value;
+          if (pw) {
+            if (pw.length < 8) {
+              err('updateError', '관리자 암호는 8자 이상으로 정해 주세요.');
+              $('pwU').focus();
+              return;
+            }
+            if (pw !== $('pwU2').value) {
+              err('updateError', '두 번 넣은 암호가 달라요.');
+              $('pwU2').focus();
+              return;
+            }
+          }
+          mode = 'update';
           show('updateAsk', false);
-          start({ account: state ? $('account').value : info.mine.account_id, subdomain: null, password: null });
+          start({ account: $('account').value, subdomain: null, password: pw || null, name: target.name, create: false });
         });
+
+        // 끝났거나 멈춘 뒤 목록으로
+        function backToList() {
+          clearTimeout(timer);
+          mode = 'create';
+          target = null;
+          ['progress', 'done', 'updateAsk'].forEach(function (id) {
+            show(id, false);
+          });
+          load().catch(function (e) {
+            err('listError', String(e));
+          });
+        }
+        $('doneList').addEventListener('click', backToList);
+        $('failList').addEventListener('click', backToList);
 
         // ───────── 진행 상황 ─────────
         var ORDER = ['subdomain', 'assets', 'script', 'address', 'check', 'done'];
@@ -529,10 +705,11 @@
           ['intro', 'step1', 'step2', 'step3', 'mineBox', 'updateAsk', 'done'].forEach(function (id) {
             show(id, false);
           });
-          $('progressTitle').textContent = mode === 'update' || (state && state.exists) ? '새 버전으로 바꾸는 중이에요' : '내 연수 서버를 만드는 중이에요';
+          $('progressTitle').textContent = mode === 'update' ? '새 버전으로 바꾸는 중이에요' : '내 연수 서버를 만드는 중이에요';
           err('progressError', '');
           show('waitHelp', true);
           show('retryRow', false);
+          show('failList', info.has_token);
           show('progress', true);
           show('forget', false);
           $('back').disabled = true;
@@ -543,6 +720,8 @@
             .then(function () {
               $('pw').value = '';
               $('pw2').value = '';
+              $('pwU').value = '';
+              $('pwU2').value = '';
               poll();
             })
             .catch(fail);
@@ -577,7 +756,8 @@
           show('progress', false);
           $('back').disabled = false;
           lastOrigin = r.origin;
-          $('doneTitle').textContent = mode === 'update' || (state && state.exists) ? '새 버전(' + r.version + ')으로 바꿨어요' : '내 연수 서버가 생겼어요';
+          $('doneTitle').textContent = mode === 'update' ? '새 버전(' + r.version + ')으로 바꿨어요' : '내 연수 서버가 생겼어요';
+          show('doneList', info.has_token);
           $('doneAddr').textContent = label(r.origin);
           show('waitNote', r.waiting);
           show('done', true);
@@ -599,10 +779,10 @@
           );
         });
 
-        function connect(btn, errId) {
-          var origin = lastOrigin || (info.mine && info.mine.origin);
+        function connect(btn, errEl, origin) {
           if (!origin) return;
-          err(errId, '');
+          errEl.textContent = '';
+          errEl.hidden = true;
           btn.disabled = true;
           var was = btn.textContent;
           btn.textContent = '확인 중…';
@@ -614,14 +794,15 @@
             .catch(function (e) {
               btn.disabled = false;
               btn.textContent = was;
-              err(errId, String(e));
+              errEl.textContent = String(e);
+              errEl.hidden = false;
             });
         }
         $('doneConnect').addEventListener('click', function () {
-          connect($('doneConnect'), 'doneError');
+          connect($('doneConnect'), $('doneError'), lastOrigin || (info.mine && info.mine.origin));
         });
         $('mineConnect').addEventListener('click', function () {
-          connect($('mineConnect'), 'mineError');
+          connect($('mineConnect'), $('mineError'), lastOrigin || (info.mine && info.mine.origin));
         });
 
         // 열려 있던 올리기가 있으면 이어서 보여 줌 (화면을 다시 열었을 때)

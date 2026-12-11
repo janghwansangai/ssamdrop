@@ -304,6 +304,7 @@ fn build_handle(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn setup(app: &AppHandle) -> tauri::Result<()> {
+  deploy::init_keychain(&app.config().identifier);
   let s = settings::load(app);
   let base = start_url(&s);
   app.manage(DockState(Mutex::new(Dock::new(s, base.clone()))));

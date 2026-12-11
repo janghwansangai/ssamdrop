@@ -22,16 +22,24 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 const API: &str = "https://api.cloudflare.com/client/v4";
-/// 암호 보관함에서 이 프로그램 칸의 이름
-const KEYCHAIN: &str = "kr.hwansang.ssamdrop.sidebar";
+/// 암호 보관함에서 이 프로그램 칸의 이름 = 앱 식별자 (시작할 때 정함 — 이름이 다른 시험용 사본은 자기 칸을 씀)
+static KEYCHAIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+const KEYCHAIN_DEFAULT: &str = "kr.hwansang.ssamdrop.sidebar";
+/// 쌤드롭 서버로 볼 Worker를 찾을 때 살펴볼 최대 Worker 수
+const MAX_SCRIPTS: usize = 60;
 const TOKEN_USER: &str = "cloudflare-token";
 /// workers.dev 주소 이름 규칙 (Cloudflare와 같음)
 const SUB_MAX: usize = 63;
 
 // ───────── 암호 보관함 ─────────
 
+pub fn init_keychain(identifier: &str) {
+  let _ = KEYCHAIN.set(identifier.to_string());
+}
+
 fn entry(user: &str) -> Result<keyring::Entry, String> {
-  keyring::Entry::new(KEYCHAIN, user).map_err(|_| "이 PC의 암호 보관함을 열 수 없어요.".to_string())
+  let service = KEYCHAIN.get().map(String::as_str).unwrap_or(KEYCHAIN_DEFAULT);
+  keyring::Entry::new(service, user).map_err(|_| "이 PC의 암호 보관함을 열 수 없어요.".to_string())
 }
 
 fn secret_get(user: &str) -> Option<String> {
@@ -236,6 +244,7 @@ impl CfError {
   }
 }
 
+#[derive(Clone)]
 struct Cf {
   http: reqwest::Client,
   token: String,
@@ -298,6 +307,29 @@ impl Cf {
     }
   }
 
+  /// 계정의 Worker 이름과 마지막으로 바꾼 때
+  async fn scripts(&self, account: &str) -> Result<Vec<(String, Option<String>)>, CfError> {
+    let v = self.get(&format!("/accounts/{account}/workers/scripts")).await?;
+    Ok(
+      v.as_array()
+        .map(|a| {
+          a.iter()
+            .filter_map(|s| {
+              let id = s.get("id")?.as_str()?.to_string();
+              Some((id, s.get("modified_on").and_then(|m| m.as_str()).map(String::from)))
+            })
+            .collect()
+        })
+        .unwrap_or_default(),
+    )
+  }
+
+  /// Worker 하나의 연결 목록 (비밀값은 이름만 옴)
+  async fn bindings(&self, account: &str, script: &str) -> Result<Vec<Value>, CfError> {
+    let v = self.get(&format!("/accounts/{account}/workers/scripts/{script}/settings")).await?;
+    Ok(v.get("bindings").and_then(|b| b.as_array()).cloned().unwrap_or_default())
+  }
+
   /// 이미 올린 쌤드롭이 있으면 그 Durable Objects 이주 표시(migration tag)
   async fn existing(&self, account: &str, script: &str) -> Result<Option<Option<String>>, CfError> {
     match self.get(&format!("/accounts/{account}/workers/services/{script}")).await {
@@ -308,6 +340,55 @@ impl Cf {
       Err(e) => Err(e),
     }
   }
+}
+
+// ───────── 계정의 쌤드롭 서버 알아보기 ─────────
+
+fn binding_is(b: &Value, ty: &str) -> bool {
+  b.get("type").and_then(|t| t.as_str()) == Some(ty)
+}
+
+/// 쌤드롭 서버인지: 연수방·등록부 저장소(Durable Objects의 Room·Registry)를 씀
+fn is_ssamdrop(bindings: &[Value]) -> bool {
+  let class = |c: &str| {
+    bindings
+      .iter()
+      .any(|b| binding_is(b, "durable_object_namespace") && b.get("class_name").and_then(|n| n.as_str()) == Some(c))
+  };
+  class("Room") && class("Registry")
+}
+
+/// 그 이름의 비밀값이 있는지 (UPDATE_KEY가 있으면 사이드바로 만들었거나 바꾼 서버)
+fn has_secret(bindings: &[Value], name: &str) -> bool {
+  bindings
+    .iter()
+    .any(|b| binding_is(b, "secret_text") && b.get("name").and_then(|n| n.as_str()) == Some(name))
+}
+
+/// 선생님이 직접 넣은 R2 연결 — 새 버전으로 바꿀 때 그대로 다시 넣음 (빼면 R2에 둔 파일이 안 보임)
+fn r2_bindings(bindings: &[Value]) -> Vec<Value> {
+  bindings
+    .iter()
+    .filter(|b| binding_is(b, "r2_bucket"))
+    .filter_map(|b| {
+      let mut o = serde_json::Map::new();
+      o.insert("type".into(), json!("r2_bucket"));
+      o.insert("name".into(), b.get("name")?.clone());
+      o.insert("bucket_name".into(), b.get("bucket_name")?.clone());
+      if let Some(j) = b.get("jurisdiction").filter(|j| j.is_string()) {
+        o.insert("jurisdiction".into(), j.clone());
+      }
+      Some(Value::Object(o))
+    })
+    .collect()
+}
+
+/// 새 서버 이름 제안: ssamdrop → ssamdrop-2 → ssamdrop-3 …
+fn suggest_name(base: &str, taken: &[String]) -> String {
+  if !taken.iter().any(|t| t == base) {
+    return base.to_string();
+  }
+  (2..1000).map(|n| format!("{base}-{n}")).find(|c| !taken.contains(c)).unwrap_or_else(|| format!("{base}-new"))
 }
 
 fn token() -> Result<String, String> {
@@ -427,18 +508,41 @@ async fn accounts_for(token: String) -> Result<Vec<Account>, String> {
   Ok(accounts)
 }
 
+/// 계정의 쌤드롭 서버 하나
+#[derive(Serialize)]
+pub struct ServerEntry {
+  /// Worker 이름 (주소 맨 앞)
+  name: String,
+  /// https://이름.주소이름.workers.dev (계정에 주소 이름이 있을 때)
+  origin: Option<String>,
+  /// 열려 있으면 그 버전
+  version: Option<String>,
+  /// 마지막으로 바꾼 때 (ISO 시각)
+  modified: Option<String>,
+  /// 사이드바로 만들었거나 바꾼 서버 (아니면 '직접 올린 서버')
+  managed: bool,
+  /// 이 PC에 그 서버의 접속 확인 열쇠가 있음
+  this_pc: bool,
+  /// 사이드바가 지금 연결한 서버
+  current: bool,
+  /// R2 저장소를 씀
+  r2: bool,
+}
+
 #[derive(Serialize)]
 pub struct AccountState {
   /// 계정의 workers.dev 이름 (없으면 새로 정해야 함)
   subdomain: Option<String>,
-  /// 이 계정에 이미 쌤드롭이 있는지
-  exists: bool,
-  /// 쌤드롭 주소 (주소 이름이 있을 때)
-  origin: Option<String>,
-  /// 이미 있는 쌤드롭의 버전 (열려 있으면)
-  version: Option<String>,
+  servers: Vec<ServerEntry>,
+  /// 계정의 모든 Worker 이름 (새 서버 이름이 겹치지 않게)
+  names: Vec<String>,
+  /// 새 서버 이름 제안
+  suggest: String,
+  /// 살펴보지 못한 Worker 수 (설정을 읽지 못했거나 너무 많아서)
+  skipped: usize,
 }
 
+/// 계정의 쌤드롭 서버 목록 (Worker마다 연결 목록을 보고 고름 · 버전은 각 주소에 물어봄)
 #[tauri::command]
 pub async fn desk_setup_account(app: AppHandle, account: String) -> Result<AccountState, String> {
   if !valid_account(&account) {
@@ -446,16 +550,75 @@ pub async fn desk_setup_account(app: AppHandle, account: String) -> Result<Accou
   }
   let (bundle, _) = load_bundle(&app)?;
   let cf = Cf::new(token()?)?;
-  let sub = cf.subdomain(&account).await.map_err(|e| e.explain("계정 확인"))?;
-  let exists = cf.existing(&account, &bundle.script_name).await.map_err(|e| e.explain("계정 확인"))?.is_some();
-  let origin = sub.as_ref().map(|s| format!("https://{}.{s}.workers.dev", bundle.script_name));
-  let mut version = None;
-  if let (true, Some(o)) = (exists, &origin) {
-    if let Ok(u) = url::Url::parse(o) {
-      version = server::check(&u).await.ok().map(|i| i.version).filter(|v| !v.is_empty());
+  let current = dock::with(&app, |d| d.base.as_ref().map(server::origin_of));
+  list_servers(&cf, &account, current, &bundle.script_name, |o| secret_get(&update_key_user(o)).is_some()).await
+}
+
+async fn list_servers(
+  cf: &Cf,
+  account: &str,
+  current: Option<String>,
+  base_name: &str,
+  has_key: impl Fn(&str) -> bool,
+) -> Result<AccountState, String> {
+  let sub = cf.subdomain(account).await.map_err(|e| e.explain("계정 확인"))?;
+  let scripts = cf.scripts(account).await.map_err(|e| e.explain("서버 목록 확인"))?;
+  let names: Vec<String> = scripts.iter().map(|s| s.0.clone()).collect();
+  let mut skipped = scripts.len().saturating_sub(MAX_SCRIPTS);
+
+  let jobs: Vec<_> = scripts
+    .into_iter()
+    .take(MAX_SCRIPTS)
+    .map(|(name, modified)| {
+      let (cf, account) = (cf.clone(), account.to_string());
+      tauri::async_runtime::spawn(async move {
+        let b = cf.bindings(&account, &name).await;
+        (name, modified, b)
+      })
+    })
+    .collect();
+  let mut servers = Vec::new();
+  for j in jobs {
+    let Ok((name, modified, b)) = j.await else {
+      skipped += 1;
+      continue;
+    };
+    let Ok(b) = b else {
+      skipped += 1;
+      continue;
+    };
+    if !is_ssamdrop(&b) {
+      continue;
     }
+    let origin = sub.as_ref().map(|s| format!("https://{name}.{s}.workers.dev"));
+    servers.push(ServerEntry {
+      this_pc: origin.as_deref().is_some_and(&has_key),
+      current: origin.is_some() && origin == current,
+      managed: has_secret(&b, "UPDATE_KEY"),
+      r2: !r2_bindings(&b).is_empty(),
+      name,
+      origin,
+      version: None,
+      modified,
+    });
   }
-  Ok(AccountState { subdomain: sub, exists, origin, version })
+  // 버전은 각 주소의 /api/hello에 동시에 물어봄 (열리지 않으면 비워 둠)
+  let checks: Vec<_> = servers
+    .iter()
+    .map(|s| {
+      let o = s.origin.clone();
+      tauri::async_runtime::spawn(async move {
+        let u = url::Url::parse(&o?).ok()?;
+        server::check(&u).await.ok().map(|i| i.version).filter(|v| !v.is_empty())
+      })
+    })
+    .collect();
+  for (s, c) in servers.iter_mut().zip(checks) {
+    s.version = c.await.ok().flatten();
+  }
+  servers.sort_by(|a, b| b.modified.cmp(&a.modified));
+  let suggest = suggest_name(base_name, &names);
+  Ok(AccountState { subdomain: sub, servers, names, suggest, skipped })
 }
 
 #[derive(Serialize)]
@@ -466,15 +629,22 @@ pub struct Live {
 
 /// 내 서버에 지금 접속한 연수생 수 (새 버전으로 바꾸기 전에) — 이 PC에 서버 열쇠가 없으면 None
 #[tauri::command]
-pub async fn desk_server_live(app: AppHandle) -> Result<Option<Live>, String> {
-  let Some(mine) = dock::with(&app, |d| d.settings.mine.clone()) else { return Ok(None) };
-  let Some(key) = secret_get(&update_key_user(&mine.origin)) else { return Ok(None) };
+pub async fn desk_server_live(app: AppHandle, origin: Option<String>) -> Result<Option<Live>, String> {
+  let origin = match origin {
+    Some(o) => o,
+    None => match dock::with(&app, |d| d.settings.mine.clone()) {
+      Some(m) => m.origin,
+      None => return Ok(None),
+    },
+  };
+  // 그 주소에 둔 열쇠가 있을 때만 (열쇠는 그 주소에만 보냄)
+  let Some(key) = secret_get(&update_key_user(&origin)) else { return Ok(None) };
   let http = reqwest::Client::builder()
     .timeout(Duration::from_secs(10))
     .redirect(reqwest::redirect::Policy::none())
     .build()
     .map_err(|e| e.to_string())?;
-  let Ok(res) = http.get(format!("{}/api/live", mine.origin)).header("X-Ssamdrop-Key", key).send().await else {
+  let Ok(res) = http.get(format!("{origin}/api/live")).header("X-Ssamdrop-Key", key).send().await else {
     return Ok(None);
   };
   if !res.status().is_success() {
@@ -545,12 +715,16 @@ pub fn desk_setup_progress() -> Option<Progress> {
 /// 올리기 시작 (뒤에서 진행 — 화면은 desk_setup_progress로 확인)
 /// - subdomain: 계정에 workers.dev 이름이 아직 없을 때만 씀
 /// - password: 처음 만들 때는 꼭, 새 버전으로 바꿀 때는 바꾸고 싶을 때만
+/// - name: 서버(Worker) 이름 — 없으면 꾸러미의 이름(ssamdrop)
+/// - create: true = 새로 만들기만(같은 이름이 있으면 멈춤), false = 있는 쌤드롭 바꾸기만
 #[tauri::command]
 pub fn desk_setup_deploy(
   app: AppHandle,
   account: String,
   subdomain: Option<String>,
   password: Option<String>,
+  name: Option<String>,
+  create: Option<bool>,
 ) -> Result<(), String> {
   if !valid_account(&account) {
     return Err("계정 정보가 올바르지 않아요.".into());
@@ -567,13 +741,17 @@ pub fn desk_setup_deploy(
     }
   }
   let (bundle, dir) = load_bundle(&app)?;
+  let script = name.unwrap_or_else(|| bundle.script_name.clone());
+  if !valid_subdomain(&script) {
+    return Err("서버 이름은 영어 소문자·숫자·-(처음과 끝 제외)로 63자까지 정할 수 있어요.".into());
+  }
   let token = token()?;
   if RUNNING.swap(true, Ordering::SeqCst) {
     return Err("이미 올리는 중이에요.".into());
   }
   *PROGRESS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Progress { running: true, ..Default::default() });
   tauri::async_runtime::spawn(async move {
-    let r = deploy(&app, &bundle, &dir, token, &account, subdomain, password).await;
+    let r = deploy(&app, &bundle, &dir, token, &account, &script, create, subdomain, password).await;
     set_progress(|p| {
       p.running = false;
       match r {
@@ -632,13 +810,19 @@ fn jwt_flag(jwt: &str, key: &str) -> bool {
 }
 
 /// 화면 파일 올리기 → 서버 코드에 붙일 완료 표(jwt)
-async fn upload_assets(cf: &Cf, account: &str, b: &Bundle, dir: &std::path::Path) -> Result<String, String> {
+async fn upload_assets(
+  cf: &Cf,
+  account: &str,
+  script: &str,
+  b: &Bundle,
+  dir: &std::path::Path,
+) -> Result<String, String> {
   let manifest: serde_json::Map<String, Value> =
     b.assets.iter().map(|a| (a.path.clone(), json!({ "hash": a.hash, "size": a.size }))).collect();
   let session = cf
     .json(
       reqwest::Method::POST,
-      &format!("/accounts/{account}/workers/scripts/{}/assets-upload-session", b.script_name),
+      &format!("/accounts/{account}/workers/scripts/{script}/assets-upload-session"),
       &json!({ "manifest": manifest }),
     )
     .await
@@ -724,12 +908,15 @@ async fn deploy(
   dir: &std::path::Path,
   token: String,
   account: &str,
+  script: &str,
+  create: Option<bool>,
   subdomain: Option<String>,
   password: Option<String>,
 ) -> Result<Deployed, String> {
   let cf = Cf::new(token)?;
+  let target = Target { account, script, create };
   let pushed =
-    push(&cf, b, dir, account, subdomain, password, |origin| secret_get(&update_key_user(origin)).is_some()).await?;
+    push(&cf, b, dir, &target, subdomain, password, |origin| secret_get(&update_key_user(origin)).is_some()).await?;
   if let Some(k) = &pushed.update_key {
     secret_set(&update_key_user(&pushed.origin), k)?;
   }
@@ -757,7 +944,17 @@ async fn deploy(
   Ok(Deployed { origin, version: b.version.clone(), waiting: true })
 }
 
+/// 어디에 올리는지
+struct Target<'a> {
+  account: &'a str,
+  /// 서버(Worker) 이름
+  script: &'a str,
+  /// Some(true) 새로 만들기만 · Some(false) 바꾸기만 · None 둘 다
+  create: Option<bool>,
+}
+
 /// Cloudflare에 올린 결과
+#[derive(Debug)]
 struct Pushed {
   origin: String,
   /// 새로 넣은 '접속 인원 확인' 열쇠 (이 PC의 암호 보관함에 저장할 것)
@@ -770,12 +967,12 @@ async fn push(
   cf: &Cf,
   b: &Bundle,
   dir: &std::path::Path,
-  account: &str,
+  target: &Target<'_>,
   subdomain: Option<String>,
   password: Option<String>,
   has_key: impl Fn(&str) -> bool,
 ) -> Result<Pushed, String> {
-  let script = b.script_name.as_str();
+  let (account, script) = (target.account, target.script);
 
   // ① workers.dev 주소 이름
   step("subdomain", "주소 확인");
@@ -799,14 +996,30 @@ async fn push(
   let origin = format!("https://{script}.{sub}.workers.dev");
   let current = cf.existing(account, script).await.map_err(|e| e.explain("서버 확인"))?;
   let fresh = current.is_none();
+  match (target.create, fresh) {
+    (Some(true), false) => {
+      return Err(format!("이 계정에 '{script}' 이름의 Worker가 이미 있어요. 다른 이름으로 정해 주세요."));
+    }
+    (Some(false), true) => return Err(format!("이 계정에서 '{script}' 서버를 찾지 못했어요. 목록을 다시 열어 주세요.")),
+    _ => {}
+  }
   if fresh && password.is_none() {
     return Err("처음 만들 때는 관리자 암호를 정해 주세요.".into());
+  }
+  // 이미 있는 Worker는 쌤드롭일 때만 바꿈 (다른 프로그램을 덮어쓰지 않게) · 선생님이 넣은 R2 연결은 그대로
+  let mut keep_r2 = Vec::new();
+  if !fresh {
+    let now = cf.bindings(account, script).await.map_err(|e| e.explain("서버 확인"))?;
+    if !is_ssamdrop(&now) {
+      return Err(format!("'{script}'은(는) 쌤드롭 서버가 아니에요. 다른 이름으로 정해 주세요."));
+    }
+    keep_r2 = r2_bindings(&now);
   }
   let migrations = migrations_to_send(&b.migrations, current.flatten().as_deref())?;
 
   // ② 화면 파일
   step("assets", "화면 파일 올리기");
-  let assets_jwt = upload_assets(cf, account, b, dir).await?;
+  let assets_jwt = upload_assets(cf, account, script, b, dir).await?;
 
   // ③ 서버 코드 + 비밀값
   step("script", "서버 올리기");
@@ -814,6 +1027,7 @@ async fn push(
     .durable_objects
     .iter()
     .map(|d| json!({ "type": "durable_object_namespace", "name": d.name, "class_name": d.class_name }))
+    .chain(keep_r2)
     .collect();
   let mut new_update_key = None;
   if fresh {
@@ -901,6 +1115,34 @@ mod tests {
   use super::*;
 
   #[test]
+  fn finds_ssamdrop_servers_and_keeps_r2() {
+    let lesson = vec![
+      json!({ "type": "durable_object_namespace", "name": "REGISTRY", "class_name": "Registry", "namespace_id": "a" }),
+      json!({ "type": "durable_object_namespace", "name": "ROOM", "class_name": "Room", "namespace_id": "b" }),
+      json!({ "type": "r2_bucket", "name": "FILES", "bucket_name": "ssamdrop-files" }),
+      json!({ "type": "secret_text", "name": "ADMIN_PASSWORD" }),
+      json!({ "type": "secret_text", "name": "SESSION_SECRET" }),
+    ];
+    assert!(is_ssamdrop(&lesson));
+    assert!(!has_secret(&lesson, "UPDATE_KEY"), "직접 올린 서버");
+    assert_eq!(r2_bindings(&lesson), vec![json!({ "type": "r2_bucket", "name": "FILES", "bucket_name": "ssamdrop-files" })]);
+    let other = vec![json!({ "type": "durable_object_namespace", "name": "ROOM", "class_name": "Room" })];
+    assert!(!is_ssamdrop(&other), "Room만 있는 다른 프로그램은 쌤드롭이 아님");
+    assert!(!is_ssamdrop(&[json!({ "type": "kv_namespace", "name": "KV", "namespace_id": "x" })]));
+    let mut sidebar = lesson[..2].to_vec();
+    sidebar.push(json!({ "type": "secret_text", "name": "UPDATE_KEY" }));
+    assert!(has_secret(&sidebar, "UPDATE_KEY") && r2_bindings(&sidebar).is_empty());
+  }
+
+  #[test]
+  fn suggests_unused_names() {
+    let taken = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(suggest_name("ssamdrop", &taken(&["classplayer"])), "ssamdrop");
+    assert_eq!(suggest_name("ssamdrop", &taken(&["ssamdrop", "isee-app"])), "ssamdrop-2");
+    assert_eq!(suggest_name("ssamdrop", &taken(&["ssamdrop", "ssamdrop-2"])), "ssamdrop-3");
+  }
+
+  #[test]
   fn subdomain_rules() {
     assert!(valid_subdomain("kimteacher"));
     assert!(valid_subdomain("kim-2026"));
@@ -940,8 +1182,9 @@ mod tests {
     assert!(a.bytes().all(|c| c.is_ascii_alphanumeric()));
   }
 
-  /// 가짜 Cloudflare에 실제로 올려 보기 (요청 모양 점검)
+  /// 가짜 Cloudflare에 실제로 올려 보기 (요청 모양 점검) — 먼저 `node scripts/fake-cloudflare.mjs 8799` (매번 새로 켜기)
   ///   SSAMDROP_CF_API=http://127.0.0.1:8799/client/v4 cargo test -- --ignored push_to_fake_cloudflare
+  /// 가짜 계정: 주소 이름 faketeacher · Worker = ssamdrop(직접 올린 서버, R2 FILES) · classplayer · isee-app
   #[test]
   #[ignore]
   fn push_to_fake_cloudflare() {
@@ -949,19 +1192,65 @@ mod tests {
     let b: Bundle = serde_json::from_str(&std::fs::read_to_string(dir.join("server.json")).unwrap()).unwrap();
     let cf = Cf::new("fake-token-for-local-test".into()).unwrap();
     assert!(cf.base.starts_with("http://127.0.0.1"), "SSAMDROP_CF_API를 가짜 Cloudflare 주소로");
+    let acct = "0123456789abcdef0123456789abcdef";
+    let at = |script, create| Target { account: acct, script, create };
+    let state = |cf: &Cf| {
+      let url = cf.base.replace("/client/v4", "/__state");
+      async move { reqwest::get(url).await.unwrap().json::<Value>().await.unwrap() }
+    };
     tauri::async_runtime::block_on(async {
-      // 처음 만들기
-      let first = push(&cf, &b, &dir, "0123abcd", Some("kimteacher".into()), Some("password-1234".into()), |_| false)
+      // 목록: 쌤드롭만 (Room·Registry), 직접 올린 서버 · R2 표시, 새 이름 제안
+      let list = list_servers(&cf, acct, None, "ssamdrop", |_| false).await.unwrap();
+      let names: Vec<_> = list.servers.iter().map(|s| s.name.as_str()).collect();
+      assert_eq!(names, ["ssamdrop"]);
+      assert!(!list.servers[0].managed && list.servers[0].r2);
+      assert_eq!(list.servers[0].origin.as_deref(), Some("https://ssamdrop.faketeacher.workers.dev"));
+      assert_eq!(list.suggest, "ssamdrop-2");
+      assert_eq!(list.names.len(), 3);
+
+      // 새로 만들기인데 같은 이름이 있으면 멈춤 · 쌤드롭이 아닌 Worker는 바꾸지 않음
+      let e = push(&cf, &b, &dir, &at("ssamdrop", Some(true)), None, Some("password-1234".into()), |_| false).await;
+      assert!(e.unwrap_err().contains("이미 있어요"));
+      let e = push(&cf, &b, &dir, &at("classplayer", Some(false)), None, None, |_| false).await;
+      assert!(e.unwrap_err().contains("쌤드롭 서버가 아니에요"));
+      let e = push(&cf, &b, &dir, &at("isee-app", None), None, Some("password-1234".into()), |_| false).await;
+      assert!(e.unwrap_err().contains("쌤드롭 서버가 아니에요"));
+
+      // 직접 올린 서버를 새 버전으로: R2 연결 · 비밀값 그대로, 접속 확인 열쇠 새로, 이주 v1 → v2
+      let up = push(&cf, &b, &dir, &at("ssamdrop", Some(false)), None, None, |_| false).await.unwrap();
+      assert_eq!(up.origin, "https://ssamdrop.faketeacher.workers.dev");
+      assert!(up.update_key.is_some());
+      let st = state(&cf).await;
+      let meta = &st["meta"]["ssamdrop"];
+      let binds = meta["bindings"].as_array().unwrap();
+      assert!(binds.iter().any(|x| x["type"] == "r2_bucket" && x["name"] == "FILES" && x["bucket_name"] == "ssamdrop-files"));
+      assert!(!binds.iter().any(|x| x["type"] == "secret_text"), "바꿀 때는 비밀값을 보내지 않음");
+      assert_eq!(meta["keep_bindings"], json!(["secret_text"]));
+      assert_eq!(meta["migrations"]["old_tag"], "v1");
+      let names_now: Vec<_> =
+        st["scripts"]["ssamdrop"]["bindings"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap()).collect();
+      for n in ["ADMIN_PASSWORD", "SESSION_SECRET", "UPDATE_KEY", "FILES", "BLOBS"] {
+        assert!(names_now.contains(&n), "{n}이(가) 남아 있어야 함: {names_now:?}");
+      }
+
+      // 같은 계정에 하나 더 만들기
+      let e = push(&cf, &b, &dir, &at("ssamdrop-2", Some(true)), None, None, |_| false).await;
+      assert!(e.is_err(), "처음인데 암호가 없으면 막힘");
+      let two = push(&cf, &b, &dir, &at("ssamdrop-2", Some(true)), None, Some("password-1234".into()), |_| false)
         .await
         .unwrap();
-      assert_eq!(first.origin, "https://ssamdrop.kimteacher.workers.dev");
-      assert!(first.update_key.is_some());
-      // 새 버전으로 바꾸기 (같은 계정, 암호 그대로)
-      let again = push(&cf, &b, &dir, "0123abcd", None, None, |_| true).await.unwrap();
-      assert_eq!(again.origin, first.origin);
-      assert!(again.update_key.is_none());
-      // 처음인데 암호가 없으면 막힘
-      assert!(push(&cf, &b, &dir, "9999eeee", Some("other".into()), None, |_| false).await.is_err());
+      assert_eq!(two.origin, "https://ssamdrop-2.faketeacher.workers.dev");
+      assert!(two.update_key.is_some());
+      let st = state(&cf).await;
+      assert!(!st["meta"]["ssamdrop-2"]["bindings"].as_array().unwrap().iter().any(|x| x["type"] == "r2_bucket"));
+      let list = list_servers(&cf, acct, Some(two.origin.clone()), "ssamdrop", |o| o == two.origin).await.unwrap();
+      let names: Vec<_> = list.servers.iter().map(|s| s.name.as_str()).collect();
+      assert_eq!(names.len(), 2);
+      assert!(names.contains(&"ssamdrop") && names.contains(&"ssamdrop-2"));
+      let s2 = list.servers.iter().find(|s| s.name == "ssamdrop-2").unwrap();
+      assert!(s2.managed && s2.this_pc && s2.current);
+      assert!(list.servers.iter().find(|s| s.name == "ssamdrop").unwrap().managed, "바꾼 뒤에는 사이드바가 관리");
+      assert_eq!(list.suggest, "ssamdrop-3");
     });
   }
 

@@ -528,3 +528,101 @@ select.input {
   color: var(--ok);
   font-weight: 650;
 }
+
+/* 계정의 서버 목록 (0.2.2) */
+.server-list {
+  display: grid;
+  gap: 8px;
+}
+
+.server-list:empty {
+  display: none;
+}
+
+.server {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.server.current {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+
+.server-addr {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.server-meta,
+.server-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.server-note {
+  color: var(--text-2);
+}
+
+.server .actions {
+  margin-top: 6px;
+}
+
+.server .btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn.add {
+  width: 100%;
+  border-style: dashed;
+  color: var(--accent-text);
+}
+
+.create-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.create-box h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+#nameRow {
+  display: grid;
+  gap: 6px;
+}
+
+.ask-target {
+  overflow-wrap: anywhere;
+  color: var(--accent-text);
+}
+
+.pw-change summary {
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pw-change[open] {
+  display: grid;
+  gap: 6px;
+}
+
+.btn.list-back {
+  margin-right: auto;
+}
